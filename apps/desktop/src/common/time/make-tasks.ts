@@ -63,6 +63,9 @@ export async function makeTasks(said: readonly TaskToMake[], options: { list?: s
   return { list, added, problem, words, undo };
 }
 
+/** What a menu or a button that makes them says. */
+export const tasksLabel = (n: number): string => (n === 1 ? 'Make a task' : `Make ${n} tasks`);
+
 export const TASKS_MADE = 'mobius-tasks-made';
 /** Says what was made at the foot of the window, with Undo for all of it (MadeTasksToast.tsx). */
 export const offerUndo = (made: MadeTasks): void => { window.dispatchEvent(new CustomEvent<MadeTasks>(TASKS_MADE, { detail: made })); };

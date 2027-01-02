@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailContent } from '@mobius/shared';
-import { allDayOr, firstTime, movedTo } from './MailTimes';
+import { allDayOr, between, firstTime, movedTo } from './MailTimes';
 
 const NOW = new Date(2026, 11, 24, 9);
 const said = (text: string) => { const { time } = firstTime({ text, dateMs: new Date(2026, 11, 23, 20).getTime() } as MailContent, () => new DOMRect(), NOW); return [time.start, time.end]; };
@@ -18,4 +18,10 @@ describe('the time an event of a whole email starts with', () => {
     expect(allDayOr(days, false)).toEqual({ start: '2027-01-04T09:00', end: '2027-01-04T10:00' });
     expect(allDayOr({ start: '2027-01-04T15:00', end: '2027-01-04T16:00' }, true)).toEqual({ start: '2027-01-04', end: '2027-01-04' });
   });
+});
+
+it('a time is over when it is said to be, the next day when that is earlier', () => {
+  const time = { start: '2027-01-05T10:00', end: '2027-01-05T11:00' };
+  expect(between(time, 600, 620)).toEqual({ start: '2027-01-05T10:00', end: '2027-01-05T10:20' });
+  expect(between(time, 1410, 30)).toEqual({ start: '2027-01-05T23:30', end: '2027-01-06T00:30' });
 });

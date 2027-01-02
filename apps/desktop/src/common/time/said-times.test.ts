@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
-import { daysNamed, eventNameFor, eventNameFrom, saidTimes } from './said-times';
+import { lengthSaid, daysNamed, eventNameFor, eventNameFrom, saidTimes } from './said-times';
 
 // Monday, 21 December 2026.
 const said = new Date(2026, 11, 21, 21, 40);
@@ -74,5 +74,14 @@ describe('days named without a time', () => {
   it('a time after "to" is no day, and quoted mail says nothing new', () => {
     expect(named('Call me January 4 to 6 pm')).toEqual([['January 4', '2027-01-04', '2027-01-04']]);
     expect(named('Fine.\n> See you January 4')).toEqual([]);
+  });
+});
+
+describe('how long something takes', () => {
+  it('is read where the words give it', () => {
+    expect(['Twenty minutes is enough', 'a quick 15-minute call', 'It takes about an hour', 'half an hour would do', 'for an hour and a half', 'We need 2 hours'].map(lengthSaid)).toEqual([20, 15, 60, 30, 90, 120]);
+  });
+  it('is not guessed: other minutes, two lengths, and what is quoted', () => {
+    expect(['in 20 minutes', 'I have 10 minutes before my train', 'we are 15 minutes late', 'a 10 minute walk', 'for 20 minutes, or for 30 minutes', '> Twenty minutes is enough', 'an hour is too long'].map(lengthSaid)).toEqual([null, null, null, null, null, null, null]);
   });
 });

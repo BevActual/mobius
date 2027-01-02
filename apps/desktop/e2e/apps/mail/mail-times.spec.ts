@@ -133,11 +133,11 @@ test('a deadline in an email is offered as a task, added, taken back and shown i
   await page().getByRole('option', { name: /Terrace lunch/ }).click();
   await page().getByRole('article').getByRole('button', { name: `by ${weekday(DAY)}` }).click();
   const offer = shell().getByRole('dialog', { name: 'Make a task' });
-  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Could you send me the headcount?');
+  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Send the headcount');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'task-light.png') }); await shell().emulateMedia({ colorScheme: 'dark' }); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'task-dark.png') }); }
   await offer.getByRole('button', { name: 'Add to Tasks' }).click();
   await expect(offer.getByRole('status')).toContainText('Added');
-  expect(await tasks()).toMatch(new RegExp(`Could you send me the headcount\\?.*${iso(DAY)}`));
+  expect(await tasks()).toMatch(new RegExp(`Send the headcount.*${iso(DAY)}`));
   await offer.getByRole('button', { name: 'Undo' }).click();
   await expect(offer.getByRole('button', { name: 'Add to Tasks' })).toBeVisible();
   expect(await tasks()).not.toContain('headcount');
@@ -152,7 +152,7 @@ test('a deadline in an email’s own page is found, and any email can be made a 
   await expect(frame.locator('.mobius-time')).toHaveText(['by', ` ${weekday(DAY)}`]);
   await frame.getByRole('button').click();
   const offer = shell().getByRole('dialog', { name: 'Make a task' });
-  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Please sign the form');
+  await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Sign the form');
   await shell().keyboard.press('Escape');
   await expect(offer).toHaveCount(0);
   await page().getByRole('option', { name: /Motor call/ }).click();
