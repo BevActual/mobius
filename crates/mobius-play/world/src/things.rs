@@ -6,7 +6,7 @@ use crate::player::{self, Keys, Player};
 use crate::rules::{self, Happened, Score, Steps, Touching};
 use crate::minds::{self, Mind};
 use crate::drive::{self, Car, Roads};
-use crate::{DT, doors, flat, files, race, shapes, squares};
+use crate::{DT, doors, feats, flat, files, race, shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
@@ -39,7 +39,7 @@ pub struct Clock { pub tick: u64 }
 pub enum State { #[default] Going, Won }
 /// What has changed about a thing since the game's files, so that it is still so when its square comes back.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Changed { pub lit: bool, pub gone: bool, pub place: Option<Place> }
+pub struct Changed { pub lit: bool, pub gone: bool, /** How many of its hearts it has lost. */ pub hurt: u32, pub place: Option<Place> }
 #[derive(Resource, Default)]
 pub struct Known {
     pub changed: HashMap<Arc<str>, Changed>,
@@ -77,7 +77,7 @@ pub fn begin(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let mut schedule = Schedule::new(Step);
     // One after another, in this order, every time: the order is part of what a game is.
     schedule.set_executor(SingleThreadedExecutor::new());
-    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, player::go, drive::go, minds::fly, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, leave, tick).chain());
+    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, feats::go, player::go, drive::go, minds::fly, feats::fly, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, feats::ends, leave, tick).chain());
     world.add_schedule(schedule);
     start_level(world);
     Ok(())
@@ -153,6 +153,7 @@ pub(crate) fn enter(world: &mut World) {
     world.insert_resource(squares::Squares::default());
     world.insert_resource(Roads::default());
     world.insert_resource(doors::Doors::default());
+    world.insert_resource(feats::Made::default());
     flat::stand(world);
     player::enter(world, &pack);
     squares::all_near(world);
@@ -164,6 +165,8 @@ pub fn done_here(world: &World) -> Done {
     let mut changed = world.resource::<Known>().changed.clone();
     // What one sits in is back where it stood.
     if let Some(id) = &world.resource::<doors::Doors>().inside { changed.remove(id); }
+    // What was made is left behind.
+    changed.retain(|id, _| !feats::made(id));
     Done { changed, done: world.resource::<Touching>().done.clone() }
 }
 
@@ -197,6 +200,7 @@ pub(crate) fn stand_anew(world: &mut World) {
     for e in old { drop_solid(world, e); world.despawn(e); }
     world.insert_resource(squares::Squares::default());
     squares::all_near(world);
+    feats::stand_made(world);
     doors::stand_left(world);
     // Those one races against stand there by no file.
     if world.resource::<race::Race>().on { race::begin(world) }
@@ -229,6 +233,9 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     // A rule that is another now does not go on with what it was before.
     let later = if was.same_rules(&pack) { std::mem::take(&mut *world.resource_mut::<rules::Later>()) } else { rules::Later::default() };
 
+    let mut made = std::mem::take(&mut *world.resource_mut::<feats::Made>());
+    if made.all.values().any(|s| pack.kind(&s.kind).is_none()) { Arc::make_mut(&mut made.all).retain(|_, s| pack.kind(&s.kind).is_some()) }
+
     world.insert_resource(Rules(steps.clone()));
     world.insert_resource(Playing(pack.clone()));
     enter(world);
@@ -238,6 +245,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let before: HashMap<&str, &Stands> = was.stands().map(|t| (t.id.as_str(), t)).collect();
     let now: HashMap<&str, &Stands> = pack.stands().map(|t| (t.id.as_str(), t)).collect();
     changed.retain(|id, c| {
+        if feats::made(id) { return made.all.contains_key(id) }
         let (Some(a), Some(b)) = (before.get(&**id), now.get(&**id)) else { return false };
         if a.at != b.at || a.turn != b.turn { c.place = None }
         a.kind == b.kind
@@ -247,6 +255,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
         if c.lit && let Some(k) = now.get(&**id).and_then(|t| pack.kind(&t.kind)) { *known.lit.entry(k).or_default() += 1 }
     }
     known.changed = changed;
+    world.insert_resource(made);
     world.insert_resource(Score(steps.counts.iter().map(|name| old.counts.iter().position(|c| c == name).and_then(|i| score.get(i)).copied().unwrap_or(0)).collect()));
     world.insert_resource(touching);
     world.insert_resource(later);
@@ -275,7 +284,7 @@ pub(crate) fn move_solid(world: &mut World, e: Entity, to: Place) {
     if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(to.at, to.turn), true); still = b.is_fixed() }
     if still && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }
 }
-fn drop_solid(world: &mut World, e: Entity) {
+pub(crate) fn drop_solid(world: &mut World, e: Entity) {
     if let Some(Solid(body)) = world.get::<Solid>(e).copied() { world.resource_mut::<Physics>().0.remove_body(body); }
 }
 

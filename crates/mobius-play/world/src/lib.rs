@@ -8,6 +8,7 @@ pub mod back;
 pub mod code;
 pub mod doors;
 pub mod drive;
+pub mod feats;
 pub mod files;
 pub mod flat;
 pub mod ground;

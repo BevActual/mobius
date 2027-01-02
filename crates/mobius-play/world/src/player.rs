@@ -29,7 +29,7 @@ const KG: f64 = 40.0;
 
 /// What is held down now. `go` is along the ground, at most 1 long; the camera's way is already worked in.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct Keys { pub go: [f64; 2], pub jump: bool, /** The same as they are held, to the right and ahead: how something on wheels is driven. */ pub drive: [f64; 2], /** Nobody holds them, and what has wheels finds its own way. */ pub itself: bool, /** To get in or out. */ pub enter: bool }
+pub struct Keys { pub go: [f64; 2], pub jump: bool, /** The same as they are held, to the right and ahead: how something on wheels is driven. */ pub drive: [f64; 2], /** Nobody holds them, and what has wheels finds its own way. */ pub itself: bool, /** To get in or out. */ pub enter: bool, /** What else is held, a bit for each of `Pack::keys`. */ pub feats: u32, /** Where one points, in the game. */ pub aim: Option<[f64; 3]> }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Moving { #[default] Stands, Runs, Rises, Drops, Climbs }
@@ -57,6 +57,8 @@ pub struct Player {
     /// Jumps left before it stands again.
     jumps: u32,
     climbing: bool,
+    /// What else it is at (feats.rs).
+    pub feats: crate::feats::Feats,
 }
 
 impl Player {
@@ -71,7 +73,7 @@ const UP: f64 = 4.2;
 pub fn enter(world: &mut World, pack: &Pack) {
     let facing = pack.game.facing.to_radians();
     let place = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(facing) };
-    let player = Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false, jumps: 0, climbing: false };
+    let player = Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false, jumps: 0, climbing: false, feats: Default::default() };
     make(world, pack, None, place, player);
 }
 /// The one you play is there: in the car one got into, or as what the game says one plays.
@@ -130,11 +132,14 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         if p.safe > -1.0 { p.safe -= DT }
 
         let flat = Vector::new(p.speed.x, p.speed.y, 0.0);
+        let dashes = p.feats.dash.0 > 0.0;
         let more = go * moves.speed - flat;
         let most = if p.grounded { QUICK } else { QUICK_IN_AIR } * DT;
         let flat = flat + if more.length() > most { more.normalize() * most } else { more };
+        let flat = if dashes { p.feats.dash.1 } else if flat.length() > moves.speed * 1.6 && !p.thrown && p.safe <= 0.0 { flat.normalize() * moves.speed } else { flat };
         // On the ground the controller's own hold on it is enough: pushing down as well makes it catch on what it walks over.
         let mut up = if p.grounded { 0.0 } else { p.speed.z - DT * if p.speed.z <= 0.0 { DROPPING } else if keys.jump || p.thrown { RISING } else { CUT } }.max(-FASTEST_DROP);
+        if dashes { up = 0.0 }
         p.thrown &= up > 0.0;
         if p.grounded { p.jumps = moves.jumps }
         // Up, or down through what one stands on, takes hold of what can be climbed.
@@ -185,7 +190,8 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         p.off = if p.grounded { 0.0 } else { p.off + DT };
         place.at = from + moved.translation;
         if on_sheet { place.at.y = 0.0 }
-        if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), if on_sheet { 1.0 } else { 1.0 - libm::exp(-16.0 * DT) }) }
+        if p.feats.faces.0 > 0.0 { p.facing = turn_to(p.facing, p.feats.faces.1, 1.0 - libm::exp(-30.0 * DT)) }
+        else if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), if on_sheet { 1.0 } else { 1.0 - libm::exp(-16.0 * DT) }) }
         place.turn = Rotation::from_rotation_z(p.facing);
         p.moving = if p.climbing { Moving::Climbs } else if !p.grounded { if p.speed.z > 0.0 { Moving::Rises } else { Moving::Drops } } else if kept.length() > 0.3 { Moving::Runs } else { Moving::Stands };
         // Firm once it has stood there a moment, so going back never puts it on the edge it slipped from.
