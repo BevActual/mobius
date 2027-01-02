@@ -45,7 +45,10 @@ pub struct Eye { /// Which way it looks along the ground, in radians to the left
     pub shakes: f32 }
 
 pub fn plugin(app: &mut App) {
-    app.add_plugins(AutoExposurePlugin).add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
+    app.add_plugins(AutoExposurePlugin);
+    // In a browser the part that measures how bright it is was refused, and the game with it: this is the same with that mended.
+    app.world().resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>().insert_asset(std::path::PathBuf::new(), std::path::Path::new("bevy_post_process/auto_exposure/auto_exposure.wesl"), include_bytes!("eye_used.wesl").as_slice());
+    app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
     app.add_systems(Update, take_mouse.in_set(Do::Keys).before(turn));
     app.init_resource::<Glances>().add_systems(Last, glance.run_if(|g: Res<Glances>| !g.left.is_empty()));
 }
