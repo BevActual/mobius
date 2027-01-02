@@ -336,6 +336,17 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   await gallery().getByRole('button', { name: 'A picture of mine…' }).click({ timeout: 15_000 });
   const fromHere = shell().getByRole('menuitem', { name: 'From this computer…' });
   await expect(fromHere).toBeVisible();
+  await shell().evaluate(() => {
+    const t0 = performance.now(), say = (w: string) => console.log(`[mobius] diag ${Math.round(performance.now() - t0)} ${w}`);
+    const of = (t: EventTarget | null) => (t instanceof Element ? `${t.tagName}.${t.className} "${(t.textContent ?? '').slice(0, 24)}"` : String(t));
+    say(`focus ${document.hasFocus()} active ${of(document.activeElement)}`);
+    for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'focusin', 'focusout', 'pointercancel']) window.addEventListener(k, (e) => say(`${k} ${of(e.target)}`), true);
+    window.addEventListener('blur', () => say('window blur')); window.addEventListener('focus', () => say('window focus'));
+    let was = ''; const look = () => { const now = `gallery ${!!document.querySelector('.play-gallery')} menu ${!!document.querySelector('.ui-menu')} input ${document.querySelectorAll('body > input[type=file]').length}`; if (now !== was) say(was = now); };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true }); look();
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () { say(`input.click type ${this.type} active ${navigator.userActivation.isActive}`); click.call(this); };
+  });
   const [chooser] = await Promise.all([shell().waitForEvent('filechooser', { timeout: 20_000 }), fromHere.click({ timeout: 15_000 })]);
   await chooser.setFiles({ name: 'Warm Sand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
   await expect(grass).toHaveText('Warm sand');
