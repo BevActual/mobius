@@ -206,15 +206,23 @@ async function plainSkin(on: 'face' | 'body'): Promise<Surface> {
   return plain[on];
 }
 
-/** The same as a PNG, for files other apps read. */
-export async function asPng(url: string): Promise<{ dataUrl: string }> {
+/** The same as a PNG, for files other apps read; or as a JPEG, no larger than `most`, for a game's. */
+export async function asPng(url: string, most = Infinity, plainly = false): Promise<{ dataUrl: string }> {
   const img = new Image();
   img.src = url;
   await img.decode();
   const c = document.createElement('canvas');
-  c.width = img.naturalWidth; c.height = img.naturalHeight;
-  c.getContext('2d')!.drawImage(img, 0, 0);
-  return { dataUrl: c.toDataURL('image/png') };
+  const by = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
+  const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+  if (most < Infinity && !plainly) {
+    // What is see-through gets the color beside it: a game that draws it small mixes that in, and black would darken it all.
+    const d = x.getImageData(0, 0, c.width, c.height), D = d.data, sum = [0, 0, 0]; let all = 0;
+    for (let i = 0; i < D.length; i += 4) { const a = D[i + 3]!; all += a; for (let k = 0; k < 3; k++) sum[k]! += D[i + k]! * a; }
+    for (let i = 0; i < D.length; i += 4) if (D[i + 3]! < 12) { for (let k = 0; k < 3; k++) D[i + k] = sum[k]! / (all || 1); D[i + 3] = 12; }
+    x.putImageData(d, 0, 0);
+  }
+  return { dataUrl: plainly ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png') };
 }
 
 // ---- The body ----
@@ -413,15 +421,17 @@ export function partsOf(p: Person, name: string, stands: Stands, taken: Set<stri
   };
   return itsParts(p).map((part) => one(part, part === 'body' ? 'Skin' : FACE_PARTS[part] ?? WORN[part]!.name, lookOfPart(p, part)));
 }
+/** How much of a scalp its hair hides, in tenths. */
+const underHair = (p: Person): number => { const s = p.hair?.strands ?? NEW_STRANDS; return grown(p) ? Math.round(Math.min(1, (s.many * s.thick * Math.min(s.long, 0.03)) / 0.3) * 10) / 10 : 0.8; };
 /** What a part is made of when nobody has changed it. */
 function lookOfPart(p: Person, part: string): Material {
   const kind = WORN[part]?.kind, look = (rough: number, colour = AS_MADE, texture = part, cut = false): Material => ({ colour, metal: 0, rough, texture: `people:${texture}`, ...(cut ? { cut: true as const } : {}) });
   if (p.real) {
     if (part === 'body') return { ...look(0.5 - ((p.real.oil ?? 0.5) - 0.5) * 0.3), ...bodyPictures(p.real, skinOf(p)), soft: 0.35 };
-    if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair?.colour), soft: 0.35 };
+    if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair && { colour: p.hair.colour, under: underHair(p) }), soft: 0.35 };
     if (part === 'eyes') return { ...look(0.35, AS_MADE, `face-eyes-${p.eyes}`), coat: 1, soft: 0.05 };
     if (part === 'mouth') return { ...look(1, AS_MADE, 'face-mouth'), shine: 'people:face-mouth-shine', soft: 0.1 };
-    if (part === 'brows' || part === 'lashes') { const { texture: _none, ...plain } = look(0.35, part === 'lashes' ? '#120d0b' : darker(p.hair?.colour ?? '#4a3527')); return { ...plain, strands: true }; }
+    if (part === 'brows' || part === 'lashes') return { ...look(0.4, part === 'lashes' ? '#120d0b' : darker(p.hair?.colour ?? '#4a3527'), 'hair-lock', true), strands: true };
   }
   if (part === 'body') return { ...look(0.5, AS_MADE, skinOf(p)), soft: 0.2, relief: 0.3 };
   if (kind === 'eyes') return look(0.1, AS_MADE, `eyes-${p.eyes}`, true);

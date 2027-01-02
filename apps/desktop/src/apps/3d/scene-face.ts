@@ -107,9 +107,12 @@ export function strandsOn(f: PersonFile, face: Float32Array, calm: Float32Array,
   const ref = f.get('strand.ref'), share = f.get('strand.part'), off = f.get('strand.off'), at = new Float32Array(many * each * 3), root = new Uint16Array(many * each), uv = new Float32Array(many * each * 2), tri = new Uint32Array(many * (s.rows - 1) * 6);
   for (let i = 0; i < many; i++) {
     const j = from + i, a = i * each, lean = leansOn(calm, face, ref[j * 3]!, ref[j * 3 + 1]!, ref[j * 3 + 2]!);
+    // Each is as wide as the piece of the picture of hair it shows: a few fine ones in a brow, one alone for a lash.
+    const wide = part === 'brows' ? 3.5 : 5, across = part === 'brows' ? (i % 3 ? 5 : i % 5) : 7;
     for (let v = 0; v < each; v++) {
-      for (let k = 0; k < 3; k++) { const o = (j * each + v) * 3; let x = lean ? lean[k * 3]! * off[o]! + lean[k * 3 + 1]! * off[o + 1]! + lean[k * 3 + 2]! * off[o + 2]! : off[o + k]!; for (let c = 0; c < 3; c++) x += share[j * 3 + c]! * face[ref[j * 3 + c]! * 3 + k]!; at[(a + v) * 3 + k] = x; }
-      root[a + v] = ref[j * 3]!; uv[(a + v) * 2] = v % 2; uv[(a + v) * 2 + 1] = Math.floor(v / 2) / (s.rows - 1);
+      const o = (j * each + v) * 3, pair = (j * each + (v ^ 1)) * 3, [dx, dy, dz] = [0, 1, 2].map((c) => { const mid = (off[o + c]! + off[pair + c]!) / 2; return mid + (off[o + c]! - mid) * wide; }) as [number, number, number];
+      for (let k = 0; k < 3; k++) { let x = lean ? lean[k * 3]! * dx + lean[k * 3 + 1]! * dy + lean[k * 3 + 2]! * dz : k === 0 ? dx : k === 1 ? dy : dz; for (let c = 0; c < 3; c++) x += share[j * 3 + c]! * face[ref[j * 3 + c]! * 3 + k]!; at[(a + v) * 3 + k] = x; }
+      root[a + v] = ref[j * 3]!; uv[(a + v) * 2] = (across + (v % 2)) / 8; uv[(a + v) * 2 + 1] = Math.floor(v / 2) / (s.rows - 1);
     }
     for (let r = 0; r < s.rows - 1; r++) { const q = a + r * 2; tri.set([q, q + 1, q + 2, q + 1, q + 3, q + 2], (i * (s.rows - 1) + r) * 6); }
   }
@@ -138,8 +141,8 @@ const saidBy = (name: string): unknown => JSON.parse(name.startsWith('h') ? long
 const onThe = (real: Real, on: 'face' | 'body', all = true) => { const of = real.marks?.filter((m) => m.on === on && (all || raises(m))); return of?.length ? { marks: of } : {}; };
 const set = (real: Real, ...keys: (keyof typeof USUAL)[]) => Object.fromEntries(keys.filter((k) => (real[k] ?? USUAL[k]) !== USUAL[k]).map((k) => [k, two(real[k]!)]));
 /** The names of the pictures its skin shows; `pictureMade` makes them. */
-export const facePictures = (real: Real, age: number, man: boolean, hair: string | undefined) => ({
-  texture: named('face', { skin: two(real.skin), ...(real.freckles ? { freckles: two(real.freckles) } : {}), ...set(real, 'red', 'tired', 'moles', 'pores'), ...(stubbleOf(real, man) ? { stubble: two(stubbleOf(real, man)) } : {}), ...(hair ? { hair } : {}), ...(real.makeup ? { makeup: real.makeup } : {}), ...onThe(real, 'face') } satisfies FaceSkin),
+export const facePictures = (real: Real, age: number, man: boolean, hair: { colour: string; /** How much of the scalp it hides, 0 to 1. */ under: number } | undefined) => ({
+  texture: named('face', { skin: two(real.skin), ...(real.freckles ? { freckles: two(real.freckles) } : {}), ...set(real, 'red', 'tired', 'moles', 'pores'), ...(stubbleOf(real, man) ? { stubble: two(stubbleOf(real, man)) } : {}), ...(hair ? { hair: hair.colour, under: hair.under } : {}), ...(real.makeup ? { makeup: real.makeup } : {}), ...onThe(real, 'face') } satisfies FaceSkin),
   bumps: named('bumps', { old: lined(age), ...set(real, 'pores'), ...onThe(real, 'face', false) } satisfies Bumps),
   shine: real.oil !== undefined || real.makeup?.lips?.gloss ? named('shine', { ...set(real, 'oil'), ...(real.makeup?.lips?.gloss ? { gloss: two(real.makeup.lips.gloss * real.makeup.lips.much) } : {}) } satisfies Shine) : 'people:face-shine',
 });
@@ -148,7 +151,7 @@ export const bodyPictures = (real: Real, of: string) => ({
   texture: named('body', { skin: two(real.skin), of, ...(real.nails ? { nails: real.nails } : {}), ...onThe(real, 'body') } satisfies BodySkin),
   bumps: named('grain', { of, ...set(real, 'pores'), ...onThe(real, 'body', false) } satisfies Grain),
 });
-interface FaceSkin { skin: number; pores?: number; freckles?: number; red?: number; tired?: number; moles?: number; stubble?: number; hair?: string; makeup?: Makeup; marks?: Mark[] }
+interface FaceSkin { skin: number; pores?: number; freckles?: number; red?: number; tired?: number; moles?: number; stubble?: number; hair?: string; under?: number; makeup?: Makeup; marks?: Mark[] }
 interface Bumps { old: number; pores?: number; marks?: Mark[] }
 interface Shine { oil?: number; gloss?: number }
 interface BodySkin { skin: number; of: string; nails?: Paint; marks?: Mark[] }
@@ -207,7 +210,7 @@ async function faceSkin(f: FaceSkin, url: (file: string) => string, skinOf: (on:
       to(t * [0.6, 0.42, 0.34][k]!, (marks![p + 1]! / 255) * sun); to(t * [0.4, 0.27, 0.22][k]!, Math.min(1, (marks![p + 2]! / 255) * 0.7 * moles)); to(lip[k]! * (1 - 0.2 * (blood![p + 2]! / 127)), (marks![p]! / 255) * 0.85);
       if (paint) { if (cheeks) to(cheeks.c[k]!, (paint[p + 2]! / 255) * cheeks.much * 0.6); if (lids) to(lids.c[k]! * (0.94 + 0.12 * scattered(i, 3)), (paint[p]! / 255) * lids.much * 0.85); if (line) to(line.c[k]!, Math.min(1, (paint[p + 1]! / 255) * 1.3) * line.much); if (lips) to(lips.c[k]! * (1 - 0.25 * (blood![p + 2]! / 127)), Math.min(1, (marks![p]! / 255) * 1.25) * lips.much * 0.92); }
       // Under the hair it shows through; inside, where no light gets, it is dark.
-      const d = dark![p + 2]! / 255, scalp = Math.min(1, d / 0.5) * (d < 0.75 ? 1 : 0); if (hex) to(hex[k]! * 1.6 + t * 0.18, scalp * 0.6);
+      const d = dark![p + 2]! / 255, scalp = Math.min(1, d / 0.5) * (d < 0.75 ? 1 : 0); if (hex) { const u = f.under ?? 0.3; to(hex[k]! * (1.6 - u) + t * 0.18 * (1 - u), scalp * (0.45 + 0.5 * u)); }
       if (d > 0.6) to([0.02, 0.006, 0.005][k]!, Math.min(1, (d - 0.6) / 0.3));
       out[p + k] = SHOWN[Math.min(4096, Math.round(c * 4096))]!;
     }

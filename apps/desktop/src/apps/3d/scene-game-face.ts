@@ -40,6 +40,8 @@ export function hairRig(o: SceneObject, all: readonly SceneObject[]): { bone: nu
 }
 
 /** The shapes of the face that move this: the face itself, its mouth, brows and lashes, and the hair on it. `g` is as it is written. */
+/** What a beard goes along with in a game: the jaw and the mouth's larger moves. The rest is too small to see in it, and each costs as much as the beard. */
+const BEARD_GOES = /^(jawOpen|mouth(Funnel|Pucker|Smile|Stretch|Press)(Left|Right)?)$/;
 export function faceShapes(o: SceneObject, g: Geometry, all: readonly SceneObject[]): FaceShape[] {
   if (o.hairOf && o.id.startsWith(`${o.hairOf}/hair`)) return [];
   const on = o.person ? o : under(o, all), who = on?.person?.who, file = faceFile(); if (!who?.real || !file || !['face', 'mouth', 'brows', 'lashes'].includes(on!.person!.part)) return [];
@@ -48,6 +50,7 @@ export function faceShapes(o: SceneObject, g: Geometry, all: readonly SceneObjec
   const rest = name === 'brows' || name === 'lashes' ? strandsOn(file, face, face, name).at : null, P = part.mesh.positions, calm = name === 'face' && o.person ? smoothNormals(P, part.mesh.indices, part.mesh.round) : null;
   const linear = (D: Float32Array) => { const out = new Float32Array(D.length); for (let i = 0; i < D.length; i += 3) if (D[i] || D[i + 1] || D[i + 2]) for (let k = 0; k < 3; k++) out[i + k] = M[k]! * D[i]! + M[4 + k]! * D[i + 1]! + M[8 + k]! * D[i + 2]!; return out; };
   return FACE_SHAPES.flatMap(([called, moves]): FaceShape[] => {
+    if (o.hairOf && name === 'face' && !BEARD_GOES.test(called)) return [];
     const by = new Float32Array(face.length), now = Float32Array.from(face);
     for (const m of moves) { const I = file.get(`${m}.i`), D = file.get(`${m}.d`), k = most[m]! / 32767; for (let j = 0; j < I.length; j++) for (let a = 0; a < 3; a++) { const c = I[j]! * 3 + a, v = (D[j * 3 + a]! * k * own[I[j]!]!) / 255; by[c]! += v; now[c]! += v; } }
     const out = new Float32Array(g.positions.length);
