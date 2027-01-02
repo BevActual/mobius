@@ -166,6 +166,10 @@ falls more than about five times is too hard.
   rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
   build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
 - **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
+- **For a game that should look real**, an object is made of a photographed surface in place of a colour: `"material":{"made_of":"old-brick"}`. It brings its own colours, bumps and shine.
+  There are wood: `old-pine`, `parquet`, `oak`, `dark-wood`, `worn-table`, `gray-planks`, `old-planks`; brick and plaster: `old-brick`, `red-brick`, `washed-brick`, `white-brick`, `plaster`, `worn-plaster`, `clay`; stone and ground: `stone-tiles`, `concrete`, `slate`, `forest-floor`, `gravel`, `dry-grass`, `mossy-ground`, `rock`, `sand`, `marble`; metal and cloth: `tread-plate`, `painted-metal`, `rust`, `iron-sheet`, `leather`, `wool`, `patterned-cloth`. Each already has its true size, so leave `across` out unless it looks too large or small.
+  `bumps` and `shine` are 1 as it was photographed, 0 to 2; `tint` is a colour over it (`"#d8c8a8"`), light ones only. Do not mix surfaces and plain bright colours in one place. On things
+  close by, give a cube a small `bevel`, since no real edge is sharp. The ground's top can have one too.
 - A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
   every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named: an `.svg` you write, or one a person puts
   there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).

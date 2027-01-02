@@ -16,11 +16,14 @@ use std::f32::consts::TAU;
 pub enum Over { #[default] No, Path, Water }
 /// What a surface is besides its colour, rounded so that things alike share it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, /** The colour it gives off. */ pub gives: [u8; 3], pub grass: bool, /** What lies over the ground besides. */ pub over: Over, /** The picture over it, by its file. */ pub picture: Option<Arc<str>> }
+pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, /** The colour it gives off. */ pub gives: [u8; 3], pub grass: bool, /** What lies over the ground besides. */ pub over: Over, /** The picture over it, by its file. */ pub picture: Option<Arc<str>>, /** The surface it is made of. */ pub made_of: Option<MadeOf> }
+/// A surface by its name, with its bumps and its shine in tenths.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct MadeOf { pub id: Arc<str>, pub bumps: u8, pub shine: u8 }
 
 /// Triangles with their colours, as Bevy draws them: y up.
 #[derive(Default)]
-pub struct Coloured { at: Vec<[f32; 3]>, out: Vec<[f32; 3]>, pub colour: Vec<[f32; 4]>, pub sides: Vec<u32>, /** Where on its picture each corner is; none where there is no picture. */ on: Vec<[f32; 2]> }
+pub struct Coloured { at: Vec<[f32; 3]>, out: Vec<[f32; 3]>, pub colour: Vec<[f32; 4]>, pub sides: Vec<u32>, /** Where on its picture each corner is; none where there is no picture. */ on: Vec<[f32; 2]>, /** Which way the picture's right is there, for what has bumps. */ right: Vec<[f32; 4]> }
 impl Coloured {
     pub fn add(&mut self, t: &Tri, colour: impl Fn(Vec3) -> [f32; 4]) {
         let n = self.at.len() as u32;
@@ -31,34 +34,37 @@ impl Coloured {
     }
     /// With its picture laid flat on each side from the way that side faces, as if it were papered: straight up on walls, and
     /// the size it says whatever the size of the object.
-    fn papered(&mut self, t: &Tri, o: &Object) {
-        let back = o.pose().rotation.inverse();
-        let back = Quat::from_xyzw(back.x as f32, back.y as f32, back.z as f32, back.w as f32);
-        let across = (o.material.across as f32).max(0.01);
+    fn papered(&mut self, t: &Tri, o: &Object, tint: [f32; 4]) {
+        let forth = o.pose().rotation;
+        let forth = Quat::from_xyzw(forth.x as f32, forth.y as f32, forth.z as f32, forth.w as f32);
+        let back = forth.inverse();
+        let across = o.material.covers() as f32;
         // A corner between two sides lies on the picture in two places.
         for side in &t.sides {
             let at = side.map(|i| t.at[i as usize]);
             let way = back * (at[1] - at[0]).cross(at[2] - at[0]);
             let flat = way.abs();
+            let right = forth * if flat.z >= flat.x.max(flat.y) { Vec3::X * way.z.signum() } else if flat.x > flat.y { Vec3::Y * way.x.signum() } else { -Vec3::X * way.y.signum() };
             let n = self.at.len() as u32;
             for (i, p) in side.iter().zip(at) {
                 let p2 = back * (p - v3(o.at)) / across;
                 self.on.push(if flat.z >= flat.x.max(flat.y) { [p2.x * way.z.signum(), -p2.y] } else if flat.x > flat.y { [p2.y * way.x.signum(), -p2.z] } else { [-p2.x * way.y.signum(), -p2.z] });
                 self.at.push(gl(p).to_array());
                 self.out.push(gl(t.out[*i as usize]).to_array());
-                self.colour.push([1.0; 4]);
+                self.colour.push(tint);
+                self.right.push(gl(right).extend(1.0).to_array());
             }
             self.sides.extend([n, n + 1, n + 2]);
         }
     }
     fn mesh(self) -> Mesh {
-        let on = self.on;
+        let (on, right) = (self.on, self.right);
         let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.at)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.out)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colour)
             .with_inserted_indices(Indices::U32(self.sides));
-        if on.is_empty() { mesh } else { mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, on) }
+        if on.is_empty() { mesh } else { mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, on).with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, right) }
     }
 }
 
@@ -80,27 +86,32 @@ pub struct Drawn {
 /// The finishes made so far, shared by every kind.
 #[derive(Resource, Default)]
 pub struct Finishes(BTreeMap<Finish, Handle<StandardMaterial>>);
+impl Finishes {
+    /// What is drawn with a picture that is another now takes it up when the finish is looked at again.
+    pub fn look_again(&self, materials: &mut Assets<StandardMaterial>, which: impl Fn(&Finish) -> bool) { for (_, m) in self.0.iter().filter(|(f, _)| which(f)) { if let Some(mut m) = materials.get_mut(m) { m.double_sided = false } } }
+}
 
 /// The pictures laid on things, by their files in the game.
 #[derive(Resource, Default)]
-pub struct Pictures(HashMap<(Arc<str>, Lies), Handle<Image>>);
+pub struct Pictures { all: HashMap<(Arc<str>, Lies), Handle<Image>>, pub surfaces: crate::surface::Surfaces }
+/// What can lie over a thing: a picture of the game, or one of the three of a surface.
+pub enum Cloth<'a> { Picture(&'a Arc<str>), Surface(&'a Arc<str>, crate::surface::Of) }
 /// How a picture lies: again and again both ways, again and again along only, once, or once with its dots as they are.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Lies { Over, Along, Once, Dots }
 impl Pictures {
-    pub fn get(&mut self, path: &Arc<str>, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> { self.lying(path, Lies::Over, from, images) }
+    pub fn get(&mut self, what: &Cloth, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> { match what { Cloth::Picture(path) => self.lying(path, Lies::Over, from, images), Cloth::Surface(id, of) => Some(self.surfaces.get(id, *of, images)) } }
     pub fn lying(&mut self, path: &Arc<str>, lies: Lies, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> {
         let key = (path.clone(), lies);
-        if let Some(had) = self.0.get(&key) { return Some(had.clone()) }
+        if let Some(had) = self.all.get(&key) { return Some(had.clone()) }
         let made = images.add(picture(from, path, lies)?);
-        self.0.insert(key, made.clone());
+        self.all.insert(key, made.clone());
         Some(made)
     }
     /// One whose file is another now is that wherever it is.
     pub fn again(&self, path: &str, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>, finishes: &Finishes, materials: &mut Assets<StandardMaterial>) {
-        for ((_, lies), had) in self.0.iter().filter(|((p, _), _)| **p == *path) { if let Some(now) = picture(from, path, *lies) { let _ = images.insert(had, now); } }
-        // What is drawn with it takes it up when the finish is looked at again.
-        for (_, m) in finishes.0.iter().filter(|(f, _)| f.picture.as_deref() == Some(path)) { if let Some(mut m) = materials.get_mut(m) { m.double_sided = false } }
+        for ((_, lies), had) in self.all.iter().filter(|((p, _), _)| **p == *path) { if let Some(now) = picture(from, path, *lies) { let _ = images.insert(had, now); } }
+        finishes.look_again(materials, |f| f.picture.as_deref() == Some(path));
     }
 }
 /// A picture that repeats, with smaller ones of itself for further away, or it would shimmer there.
@@ -169,14 +180,16 @@ fn half(from: &[u8], wide: usize, high: usize) -> (Vec<u8>, usize, usize) {
 
 fn finish(o: &Object, grass: bool) -> Finish {
     let m = &o.material;
-    Finish { metal: (m.metal * 10.0).round() as u8, rough: (m.rough * 10.0).round() as u8, emit: (m.emit * 20.0).round() as u16, gives: if m.emit > 0.0 { colour(&m.colour).to_srgba().to_u8_array_no_alpha() } else { [0; 3] }, grass, over: Over::No, picture: m.picture.as_deref().filter(|_| !grass).map(Arc::from) }
+    if let Some(id) = m.made_of.as_deref().filter(|_| !grass) { return Finish { metal: 0, rough: 0, emit: 0, gives: [0; 3], grass, over: Over::No, picture: None, made_of: Some(MadeOf { id: id.into(), bumps: tenths(m.bumps), shine: tenths(m.shine) }) } }
+    Finish { metal: (m.metal * 10.0).round() as u8, rough: (m.rough * 10.0).round() as u8, emit: (m.emit * 20.0).round() as u16, gives: if m.emit > 0.0 { colour(&m.colour).to_srgba().to_u8_array_no_alpha() } else { [0; 3] }, grass, over: Over::No, picture: m.picture.as_deref().filter(|_| !grass).map(Arc::from), made_of: None }
 }
+fn tenths(v: f64) -> u8 { (v.clamp(0.0, 2.0) * 10.0).round() as u8 }
 
 /// Light given off, for a colour with this `emit`, against the brightness the scene is seen at.
 pub fn glow(colour: LinearRgba, emit: f64) -> LinearRgba { colour * (emit as f32 * 2.5) }
 
 /// `ground` is what was shaped of it by hand, and `had` how it was drawn before: what grows where nothing changed is kept.
-pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, mut picture: impl FnMut(&Arc<str>) -> Option<Handle<Image>>) -> Drawn {
+pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, mut picture: impl FnMut(&Cloth) -> Option<Handle<Image>>) -> Drawn {
     let mut parts: BTreeMap<Finish, Coloured> = BTreeMap::new();
     let mut drawn = Drawn::default();
     let mut whole = Tri::default();
@@ -209,7 +222,7 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes:
         }
         let c = colour(&o.material.colour).to_linear().to_f32_array();
         let part = parts.entry(finish(o, false)).or_default();
-        if o.material.picture.is_some() { part.papered(t, o) } else { part.add(t, |_| c) }
+        if let Some(f) = o.material.tint.as_ref().filter(|_| o.material.made_of.is_some()) { part.papered(t, o, colour(f).to_linear().to_f32_array()) } else if o.material.picture.is_some() || o.material.made_of.is_some() { part.papered(t, o, [1.0; 4]) } else { part.add(t, |_| c) }
     }
     let mut green = Green::default();
     for grows in &kind.look.grows { if let Some(on) = kind.look.objects.iter().find(|o| o.name == grows.on) { grow(&play_world::tri::shape(on), ground, grows, &mut green) } }
@@ -220,8 +233,19 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes:
             let water = f.over == Over::Water;
             return materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: if water { 0.08 } else { 0.95 }, reflectance: if water { 0.6 } else { 0.2 }, alpha_mode: AlphaMode::Blend, depth_bias: if water { 2.0 } else { 1.0 }, ..default() });
         }
+        if let Some(MadeOf { id, bumps, shine }) = &f.made_of {
+            use crate::surface::Of;
+            let mut of = |of| picture(&Cloth::Surface(id, of));
+            let light = of(Of::Shine);
+            // Twice the shine is nearly polished, and none of it is as dull as can be.
+            let s = f32::from(*shine) / 10.0;
+            return materials.add(StandardMaterial {
+                base_color_texture: of(Of::Colour), normal_map_texture: (*bumps > 0).then(|| of(Of::Bumps(*bumps))).flatten(), occlusion_texture: light.clone(), metallic_roughness_texture: light,
+                metallic: 1.0, perceptual_roughness: if s < 1.0 { 1.6 - 0.6 * s } else { 1.0 - 0.7 * (s - 1.0) }, ..default()
+            });
+        }
         materials.add(StandardMaterial {
-            base_color: Color::WHITE, base_color_texture: f.picture.as_ref().and_then(&mut picture), metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
+            base_color: Color::WHITE, base_color_texture: f.picture.as_ref().and_then(|p| picture(&Cloth::Picture(p))), metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
             // The corners' colours do not reach what is given off, so each colour that glows has a finish of its own.
             emissive: glow(Color::srgb_u8(f.gives[0], f.gives[1], f.gives[2]).to_linear(), emit), cull_mode: if f.grass { None } else { Some(bevy::render::render_resource::Face::Back) }, double_sided: false, ..default()
         })
@@ -304,7 +328,7 @@ const PATH: &str = "#c4ab82";
 const WATER: &str = "#4aa2b6";
 /// What was sown, trodden and filled with water.
 fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Coloured>, green: &mut Green) {
-    let over = |over: Over| Finish { metal: 0, rough: 0, emit: 0, gives: [0; 3], grass: false, over, picture: None };
+    let over = |over: Over| Finish { metal: 0, rough: 0, emit: 0, gives: [0; 3], grass: false, over, picture: None, made_of: None };
     let (path, much) = g.paths(top);
     if !path.sides.is_empty() {
         let c = colour(PATH).to_linear();
@@ -424,7 +448,7 @@ mod tests {
     fn a_picture_lies_on_each_side_at_its_own_size() {
         let o: Object = serde_json::from_value(serde_json::json!({ "kind": "cube", "scale": [3.0, 0.1, 1.0], "at": [5.0, 0.0, 1.0], "turn": [0.0, 0.0, 30.0], "material": { "picture": "pictures/bricks.png", "across": 2.0 } })).unwrap();
         let mut part = Coloured::default();
-        part.papered(&shape(&o), &o);
+        part.papered(&shape(&o), &o, [1.0; 4]);
         for side in part.sides.chunks(3) {
             let [a, b, c] = [0, 1, 2].map(|i| side[i] as usize);
             let (at, on) = (|i: usize| Vec3::from(part.at[i]), |i: usize| Vec2::from(part.on[i]));

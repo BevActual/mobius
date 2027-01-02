@@ -327,10 +327,12 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   await mode('Build').click();
   await openList();
   await list().getByRole('button', { name: /^First island/ }).first().click();
-  const grass = inspector().getByRole('button', { name: /^Picture on grass/ });
+  const grass = inspector().getByRole('button', { name: /^Grass is made of/ });
   await expect(grass).toHaveText('Plain color');
+  const gallery = () => shell().getByRole('dialog', { name: 'What grass is made of' });
+  const fromHere = async () => { await gallery().getByRole('button', { name: 'A picture of mine…' }).click(); await shell().getByRole('menuitem', { name: 'From this computer…' }).click(); };
   await grass.click();
-  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), shell().getByRole('menuitem', { name: 'From this computer…' }).click()]);
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), fromHere()]);
   await chooser.setFiles({ name: 'Warm Sand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
   await expect(grass).toHaveText('Warm sand');
   const beside = path.join(folder(), 'Lantern Island files');
@@ -339,13 +341,39 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   expect(fs.readFileSync(path.join(beside, 'pictures/warm-sand.png')).subarray(1, 4).toString()).toBe('PNG');
   // The picture is there before what names it, or the game would refuse the change.
   await expect(asked().filter({ hasText: 'kinds/start-island.json' })).toHaveText(/pictures\/warm-sand\.png/);
-  await inspector().getByRole('slider', { name: 'One is' }).focus();
+  await inspector().getByRole('slider', { name: 'One picture covers' }).focus();
   await shell().keyboard.press('ArrowRight');
   await expect.poll(() => made().find((o) => o.name === 'Grass')?.material.across ?? 1).toBeGreaterThan(1);
   await shot('play-11-picture.png');
   await grass.click();
-  await shell().getByRole('menuitem', { name: 'Plain color' }).click();
+  await shell().getByRole('button', { name: 'A plain color' }).click();
   await expect.poll(() => made().some((o) => o.material.picture)).toBe(false);
+});
+
+test('a part is made of a real surface, seen on it before it is taken', async () => {
+  await island();
+  await mode('Build').click();
+  await openList();
+  await list().getByRole('button', { name: /^First island/ }).first().click();
+  const grass = inspector().getByRole('button', { name: /^Grass is made of/ }), file = path.join(folder(), 'Lantern Island files/kinds/start-island.json');
+  const made = () => (JSON.parse(fs.readFileSync(file, 'utf8')) as { look: { objects: { name: string; material: { made_of?: string; shine?: number } }[] } }).look.objects.find((o) => o.name === 'Grass')!.material;
+  await grass.click();
+  const gallery = shell().getByRole('dialog', { name: 'What grass is made of' });
+  await gallery.getByRole('textbox', { name: 'Find a surface' }).fill('ground');
+  await gallery.getByRole('button', { name: 'Mossy ground' }).hover();
+  // The game shows it, and its file does not have it yet.
+  await expect(asked().filter({ hasText: 'kinds/start-island.json' })).not.toHaveCount(0);
+  expect(made().made_of).toBeUndefined();
+  await shot('play-12-surface.png');
+  await gallery.getByRole('button', { name: 'Mossy ground' }).click();
+  await expect.poll(() => made().made_of).toBe('mossy-ground');
+  await expect(grass).toHaveText('Mossy ground');
+  await inspector().getByRole('slider', { name: 'Shine' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => made().shine).toBe(1.1);
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => made().made_of).toBeUndefined();
 });
 
 test('a rule is read as steps, asks something, and shows which way it went', async () => {

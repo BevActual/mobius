@@ -26,6 +26,7 @@ pub mod shapes;
 pub mod sounds;
 pub mod squares;
 pub mod starts;
+pub mod surfaces;
 pub mod things;
 pub mod trial;
 pub mod tri;
