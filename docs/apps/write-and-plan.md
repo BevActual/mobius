@@ -262,7 +262,8 @@ Your calendars by day, week or month.
   The same event opens the same page again.
 - **Make an event** by sweeping across the hours, double-clicking a time, right-clicking empty time, or with **New
   event** at the top of the Calendars panel (Ctrl+N). **Q**, or **Calendar › Quick event**, takes one said in words, such as
-  "Lunch fri 1pm", "Book club every Tuesday 7pm" or "Trip Jan 5 to Jan 9". The title of a new event can say when, too:
+  "Lunch fri 1pm", "Practice Monday from 2 to 3", "Call Ruth Wednesday afternoon", "Book club every Tuesday 7pm" or
+  "Trip Jan 5 to Jan 9". The title of a new event can say when, too:
   the day and time below follow it, and **Keep all the words** leaves them in the title. Drag an event to move it, in any view.
 - **Search** at the top of the Calendars panel finds events from a month back to a year ahead, by title, place or notes. Pick
   one to go to its day.

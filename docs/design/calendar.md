@@ -147,6 +147,11 @@ out for it is in `calendar-desk.ts`.
   place, calendar), and its hours are drawn on the day, before Enter or Add puts it in. Undo takes it back. Details…
   opens the whole form with the same words.
 - **A bare hour from one to six is the afternoon's**: "lunch at 1" is 1 PM. "1am" and "01:00" are what they say.
+- **What a sentence can say**: hours after "from" or "between", a part of the day ("Wednesday afternoon" is 1 to 5 PM,
+  morning 9 to 12, evening 6 to 9, night 8 to 10; "at 8 in the evening" is 8 PM), and who it is with or what it is about
+  at the end, which stays in the name. "Movie night Friday" keeps its night. The reader is `parseEventWords`.
+- **An event added on a day that is not on screen**: the calendar goes there and the line says the day ("Added to
+  Saturday, January 2: “Lunch”"), so a day read wrong is seen at once.
 - **An event's card** stands beside it. Its ⋯ has what the bar had: Duplicate, Move, Use in… and the rest.
 - **A small window** (under 1000 px) shows Day with the next day beside it, and names the view in the bar, where a
   press lists all five. Under 780 px back and forward leave the bar; the arrow keys and the small month have them.
