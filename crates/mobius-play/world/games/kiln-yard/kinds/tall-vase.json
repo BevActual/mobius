@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Tall vase",
+ "look": {"made": {"what": "vase", "another": 20, "set": {"high": 0.62, "belly": 0.4, "neck": 0.34, "sits": 0.55}}},
+ "body": {"as": "stays"}
+}

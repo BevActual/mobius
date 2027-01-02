@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Bowl",
+ "look": {"made": {"what": "vase", "another": 23, "set": {"high": 0.13, "belly": 0.9, "neck": 1, "sits": 0.75, "lip": 0.2}}},
+ "body": {"as": "stays"}
+}

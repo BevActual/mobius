@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "name": "Blue pot",
+ "look": {
+  "made": {
+   "what": "vase",
+   "another": 31,
+   "set": {"high": 0.36, "belly": 0.72, "neck": 0.42, "sits": 0.5},
+   "of": {"clay": {"made_of": "marble", "tint": "#4f86c6", "shine": 1.9}}
+  }
+ },
+ "body": {"as": "nothing", "near": 1.15}
+}

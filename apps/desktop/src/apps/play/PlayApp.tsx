@@ -54,6 +54,7 @@ import coastPicture from '../../assets/play-coast-road.jpg';
 import courtPicture from '../../assets/play-ember-court.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
 import millPicture from '../../assets/play-windmill-run.jpg';
+import kilnPicture from '../../assets/play-kiln-yard.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
 import type { Brought } from './play-model';
 import { codeOf, scriptOf, stepsOf } from './play-code';
@@ -91,6 +92,7 @@ const STARTS = [
   { id: 'lantern-trail', name: 'Lantern Trail', line: 'Three levels, and shades that chase you', picture: trailPicture },
   { id: 'acorn-wood', name: 'Acorn Wood', line: 'Flat and drawn: jump, climb, and find acorns', picture: woodPicture },
   { id: 'coast-road', name: 'Coast Road', line: 'Three laps by the sea, against two others', picture: coastPicture },
+  { id: 'kiln-yard', name: 'Kiln Yard', line: 'True to life: find six blue pots and light the kiln', picture: kilnPicture },
   { id: 'open-ground', name: 'Open ground', line: 'One island, ready to build on', picture: openPicture },
 ] as const;
 

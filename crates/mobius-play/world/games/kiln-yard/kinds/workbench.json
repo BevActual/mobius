@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "name": "Workbench",
+ "look": {
+  "made": {
+   "what": "table",
+   "another": 3,
+   "set": {"long": 2.6, "wide": 0.85, "high": 0.84, "thick": 0.06, "legs": 0.11, "worn": 0.8},
+   "of": {"top": {"made_of": "worn-table"}, "legs": {"made_of": "old-pine"}}
+  }
+ },
+ "body": {"as": "stays"}
+}

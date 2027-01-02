@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "name": "Low wall",
+ "look": {
+  "objects": [
+   {"name": "Wall", "kind": "cube", "at": [0.0, -0.2, 0.975], "scale": [8.0, 0.2, 0.975], "material": {"made_of": "old-brick"}},
+   {"name": "Cap", "kind": "cube", "at": [0.0, -0.2, 2.0], "scale": [8.0, 0.27, 0.05], "material": {"made_of": "concrete"}, "modifiers": [{"type": "bevel", "width": 0.015, "segments": 2}]}
+  ]
+ },
+ "body": {"as": "stays"}
+}

@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "name": "Logs",
+ "look": {
+  "objects": [
+   {"name": "Log 1", "kind": "cylinder", "at": [-0.27, -0.016, 0.05], "scale": [0.037, 0.041, 0.17], "turn": [90, 0, -17.941], "smooth": true, "material": {"made_of": "old-planks", "tint": "#8a6a50"}},
+   {"name": "Log 2", "kind": "cylinder", "at": [-0.162, -0.026, 0.125], "scale": [0.041, 0.049, 0.17], "turn": [90, 0, 15.624], "smooth": true, "material": {"made_of": "old-planks", "tint": "#8a6a50"}},
+   {"name": "Log 3", "kind": "cylinder", "at": [-0.054, 0.016, 0.05], "scale": [0.038, 0.043, 0.17], "turn": [90, 0, -11.613], "smooth": true, "material": {"made_of": "old-planks", "tint": "#8a6a50"}},
+   {"name": "Log 4", "kind": "cylinder", "at": [0.054, -0.02, 0.125], "scale": [0.037, 0.038, 0.17], "turn": [90, 0, 22.229], "smooth": true, "material": {"made_of": "old-planks", "tint": "#8a6a50"}},
+   {"name": "Log 5", "kind": "cylinder", "at": [0.162, 0.02, 0.05], "scale": [0.047, 0.047, 0.17], "turn": [90, 0, -15.941], "smooth": true, "material": {"made_of": "old-planks", "tint": "#8a6a50"}},
+   {"name": "Log 6", "kind": "cylinder", "at": [0.27, -0.011, 0.125], "scale": [0.044, 0.046, 0.17], "turn": [90, 0, 18.442], "smooth": true, "material": {"made_of": "old-planks", "tint": "#8a6a50"}},
+   {"name": "Embers", "kind": "sphere", "at": [0, 0, 0.01], "scale": [0.34, 0.17, 0.05], "smooth": true, "material": {"colour": "#1a1412", "rough": 1}, "lit": {"colour": "#ff6a1e", "emit": 14}}
+  ],
+  "light": {"at": [0, -0.25, 0.4], "colour": "#ff9a4a", "power": 300, "far": 12}
+ },
+ "body": {"as": "nothing"}
+}

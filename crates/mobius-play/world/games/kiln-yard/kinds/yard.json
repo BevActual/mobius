@@ -1,0 +1,12 @@
+{
+ "version": 1,
+ "name": "Yard",
+ "look": {
+  "objects": [
+   {"name": "Gravel", "kind": "cube", "at": [0.0, 0.0, -0.5], "scale": [30.0, 30.0, 0.5], "material": {"made_of": "gravel"}},
+   {"name": "Stones", "kind": "cube", "at": [0.0, 0.0, -0.235], "scale": [8.0, 5.5, 0.265], "material": {"made_of": "stone-tiles"}},
+   {"name": "Gutter", "kind": "cube", "at": [0.0, 0.0, 0.017], "scale": [8.0, 0.16, 0.017], "material": {"made_of": "concrete"}}
+  ]
+ },
+ "body": {"as": "stays", "ground": "stone"}
+}

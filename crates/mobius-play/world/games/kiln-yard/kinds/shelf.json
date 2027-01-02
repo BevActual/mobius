@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "name": "Shelf",
+ "look": {
+  "made": {
+   "what": "shelf",
+   "another": 2,
+   "set": {"long": 1.7, "high": 2.1, "deep": 0.36, "shelves": 5, "back": 0, "worn": 0.5},
+   "of": {"boards": {"made_of": "old-pine"}}
+  }
+ },
+ "body": {"as": "stays"}
+}

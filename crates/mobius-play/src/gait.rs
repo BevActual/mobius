@@ -82,6 +82,8 @@ impl Rig {
     /// What each limb is turned by to lie as the films' figure holds its own at rest: arms straight out, legs straight down.
     fn bend(&mut self, of: &[Option<usize>; BONES], whole: &[Transform]) {
         const OUT: Vec3 = Vec3::X;
+        // All who were filmed look down by this much more than they did, even those who march: the films' head is not as upright at rest.
+        for (b, up) in [(4, 4.0f32), (5, 17.0)] { if let Some(i) = of[b] && let Some((_, held)) = &mut self.nodes[i].like { *held = Quat::from_rotation_x(-up.to_radians()) * *held } }
         for b in 0..BONES {
             let (Some(i), Some(to)) = (of[b], of[end(b)]) else { continue };
             let want = match b { 6..=8 => OUT, 10..=12 => -OUT, 14 | 15 | 18 | 19 => Vec3::NEG_Y, _ => continue };

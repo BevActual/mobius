@@ -22,10 +22,20 @@ export const unmade = (texts: Texts): string[] => Object.keys(texts).flatMap((fi
 
 /** Someone as the game has them: what is written of their kind, and their model. */
 export interface MadePerson { file: string; bytes: Uint8Array; look: NonNullable<Kind['look']>; body: NonNullable<Kind['body']>; reach: number }
-export async function makePerson(given: unknown, name: string): Promise<MadePerson> {
-  const [{ sceneGlb }, { parseScene }, { readPerson }] = await Promise.all([import('../3d/scene-give'), import('../3d/scene-format'), import('../3d/scene-people')]), person = readPerson(given);
+/** One after the other: three at once would hold three whole people in memory. */
+let before: Promise<unknown> = Promise.resolve();
+export const makePerson = (given: unknown, name: string): Promise<MadePerson> => {
+  const made = before.then(() => make(given, name));
+  before = made.catch(() => null);
+  return made;
+};
+async function make(given: unknown, name: string): Promise<MadePerson> {
+  const [{ sceneGlb }, { parseScene }, { peopleIn, readPerson }] = await Promise.all([import('../3d/scene-give'), import('../3d/scene-format'), import('../3d/scene-people')]), person = readPerson(given);
   if (!person) throw new Error(`${name} is not written as a person.`);
-  const doc = parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name, person }] }));
+  const scene = JSON.stringify({ version: 1, objects: [], characters: [{ name, person }] });
+  // Their hair grows on the head itself, so that is fetched before the scene is read.
+  await peopleIn(scene);
+  const doc = parseScene(scene);
   const made = modelKind({ kinds: new Map() } as unknown as Game, name, await sceneGlb('', doc, name, undefined, { moves: BRINGS }), []), kind = JSON.parse(made.patch[`kinds/${made.kind}.json`]!) as Kind, file = fileOf(given);
   return { file, bytes: made.bytes, look: { way: 'relaxed', ...kind.look, person: given as Person, model: file }, body: kind.body!, reach: made.reach };
 }

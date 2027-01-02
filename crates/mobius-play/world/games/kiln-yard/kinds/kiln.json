@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "name": "Kiln",
+ "look": {
+  "objects": [
+   {"name": "Oven", "kind": "cylinder", "at": [0, 0, 0.75], "scale": [1.05, 1.05, 0.75], "smooth": true, "material": {"made_of": "old-brick"}},
+   {"name": "Dome", "kind": "sphere", "at": [0, 0, 1.5], "scale": [1.05, 1.05, 0.72], "smooth": true, "material": {"made_of": "washed-brick", "tint": "#d8c4ae"}},
+   {"name": "Flue", "kind": "cube", "at": [0, 0.35, 2.55], "scale": [0.28, 0.28, 0.65], "material": {"made_of": "old-brick"}},
+   {"name": "Mouth", "kind": "cube", "at": [0.0, -0.845, 0.77], "scale": [0.42, 0.245, 0.35], "material": {"colour": "#15100d", "rough": 1}},
+   {"name": "Mouth sill", "kind": "cube", "at": [0.0, -1.16, 0.36], "scale": [0.66, 0.46, 0.06], "material": {"made_of": "concrete"}, "modifiers": [{"type": "bevel", "width": 0.015, "segments": 2}]},
+   {"name": "Mouth foot", "kind": "cube", "at": [0.0, -1.1, 0.15], "scale": [0.6, 0.4, 0.15], "material": {"made_of": "old-brick"}},
+   {"name": "Mouth left", "kind": "cube", "at": [-0.53, -1.05, 0.77], "scale": [0.11, 0.45, 0.35], "material": {"made_of": "old-brick"}, "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Mouth right", "kind": "cube", "at": [0.53, -1.05, 0.77], "scale": [0.11, 0.45, 0.35], "material": {"made_of": "old-brick"}, "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Mouth head", "kind": "cube", "at": [0.0, -1.065, 1.24], "scale": [0.68, 0.465, 0.12], "material": {"made_of": "old-brick"}, "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]}
+  ]
+ },
+ "body": {"as": "stays", "near": 2.5}
+}

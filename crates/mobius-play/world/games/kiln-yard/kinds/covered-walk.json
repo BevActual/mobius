@@ -1,0 +1,26 @@
+{
+ "version": 1,
+ "name": "Covered walk",
+ "look": {
+  "objects": [
+   {"name": "Back wall", "kind": "cube", "at": [2.7, 0.0, 1.8], "scale": [0.2, 5.5, 1.8], "material": {"made_of": "washed-brick"}},
+   {"name": "Step", "kind": "cube", "at": [1.25, 0.0, 0.08], "scale": [1.25, 5.5, 0.08], "material": {"made_of": "concrete"}, "modifiers": [{"type": "bevel", "width": 0.02, "segments": 2}]},
+   {"name": "Beam", "kind": "cube", "at": [0.25, 0.0, 2.79], "scale": [0.13, 5.5, 0.13], "material": {"made_of": "old-pine"}, "modifiers": [{"type": "bevel", "width": 0.015, "segments": 2}]},
+   {"name": "Rafter 1", "kind": "cube", "at": [1.325, -5.1, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 2", "kind": "cube", "at": [1.325, -4.165, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 3", "kind": "cube", "at": [1.325, -3.23, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 4", "kind": "cube", "at": [1.325, -2.295, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 5", "kind": "cube", "at": [1.325, -1.36, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 6", "kind": "cube", "at": [1.325, -0.425, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 7", "kind": "cube", "at": [1.325, 0.51, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 8", "kind": "cube", "at": [1.325, 1.445, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 9", "kind": "cube", "at": [1.325, 2.38, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 10", "kind": "cube", "at": [1.325, 3.315, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 11", "kind": "cube", "at": [1.325, 4.25, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Rafter 12", "kind": "cube", "at": [1.325, 5.185, 3.28], "scale": [1.425, 0.05, 0.07], "material": {"made_of": "old-pine"}, "turn": [0, -15, 0], "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Boards", "kind": "cube", "at": [1.3, 0, 3.37], "scale": [1.68, 5.5, 0.02], "turn": [0, -15, 0], "material": {"made_of": "gray-planks"}},
+   {"name": "Roof", "kind": "cube", "at": [1.3, 0, 3.42], "scale": [1.75, 5.55, 0.035], "turn": [0, -15, 0], "material": {"made_of": "slate"}}
+  ]
+ },
+ "body": {"as": "stays", "ground": "stone"}
+}

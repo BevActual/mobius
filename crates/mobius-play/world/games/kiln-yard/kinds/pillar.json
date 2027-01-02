@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "name": "Pillar",
+ "look": {
+  "made": {"what": "pillar", "another": 15, "set": {"high": 2.5, "wide": 0.34, "grooves": 0, "narrows": 0.06}, "of": {"shaft": {"made_of": "concrete"}}}
+ },
+ "body": {"as": "stays"}
+}

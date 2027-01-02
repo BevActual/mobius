@@ -468,6 +468,18 @@ test('a person is made in the game, and made someone else later', async () => {
   expect(ada()).toMatchObject({ look: { moves: { idle: 0 } } });
 });
 
+test('a game that looks real has its people made when it is first opened', async () => {
+  test.slow();
+  await start();
+  await shell().getByRole('button', { name: /^Kiln Yard/ }).click();
+  const kind = (name: string) => { try { return JSON.parse(fs.readFileSync(path.join(folder(), 'Kiln Yard files/kinds', `${name}.json`), 'utf8')) as { look: { model?: string; way?: string }; mind?: object }; } catch { return null; } };
+  for (const who of ['you', 'potter', 'helper']) await expect.poll(() => kind(who)?.look.model, { timeout: 120_000 }).toMatch(/^models\/person-/);
+  expect(kind('helper')).toMatchObject({ look: { way: 'relaxed' }, mind: { then: 'talks' } });
+  // Each has their hair, whoever was made first.
+  for (const who of ['you', 'potter', 'helper']) expect(fs.readFileSync(path.join(folder(), 'Kiln Yard files', kind(who)!.look.model!)).includes('"name":"Hair"')).toBe(true);
+  await shot('play-25-kiln-yard.png');
+});
+
 test('a surface is made for a part, changed wherever it is, and made from a recipe Mobius wrote', async () => {
   test.slow();
   await island([callsTool('files-write', { path: 'play/Games/Lantern Island files/surfaces/old-wall/recipe.json', content: JSON.stringify({ name: 'Old wall', metres: 2, made: { from: 'Brick' } }) }), says(['There is an old wall now.'])]);

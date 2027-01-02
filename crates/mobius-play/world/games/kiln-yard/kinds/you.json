@@ -1,0 +1,20 @@
+{
+ "version": 1,
+ "name": "You",
+ "look": {
+  "person": {
+   "sex": 0,
+   "age": 29,
+   "height": 1.7,
+   "weight": 0.42,
+   "muscle": 0.5,
+   "tone": "tan",
+   "eyes": "green",
+   "hair": {"style": "strands", "colour": "#3a2217", "strands": "bob"},
+   "real": {"faces": [{"face": 21, "share": 1}], "skin": 0.34},
+   "wear": [{"what": "sweater", "colour": "#8a4a34"}, "trousers", "ankle-boots"]
+  },
+  "way": "relaxed"
+ },
+ "body": {"as": "stays", "solid": [{"kind": "cylinder", "at": [0, 0, 0.84], "scale": [0.26, 0.26, 0.84]}]}
+}

@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "name": "Helper",
+ "look": {
+  "person": {
+   "sex": 1,
+   "age": 24,
+   "height": 1.8,
+   "weight": 0.4,
+   "muscle": 0.55,
+   "tone": "dark",
+   "eyes": "brown",
+   "hair": {"style": "strands", "colour": "#14100e", "strands": "curls"},
+   "real": {"faces": [{"face": 33, "share": 1}], "skin": 0.78, "express": {"smile": 0.25}},
+   "wear": [{"what": "tee", "colour": "#d8d2c2"}, {"what": "cargo", "colour": "#57584a"}, "trainers"]
+  },
+  "way": "relaxed"
+ },
+ "body": {"as": "stays", "solid": [{"kind": "cylinder", "at": [0, 0, 0.84], "scale": [0.26, 0.26, 0.84]}]},
+ "mind": {
+  "alone": "round",
+  "sees": 3.2,
+  "then": "talks",
+  "after": "goes_home",
+  "speed": 1.15,
+  "says": ["I put one by the bench, and one where the barrels are. After that I lost count.", "Look under the covered walk, too."]
+ }
+}

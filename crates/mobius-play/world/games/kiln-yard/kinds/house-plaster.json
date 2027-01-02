@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "name": "House",
+ "look": {
+  "objects": [
+   {"name": "Front 1", "kind": "cube", "at": [-3.975, 0.15, 2.5], "scale": [0.525, 0.15, 2.5], "material": {"made_of": "plaster"}},
+   {"name": "Front 2", "kind": "cube", "at": [-3.0, 0.15, 1.45], "scale": [0.45, 0.15, 1.45], "material": {"made_of": "plaster"}},
+   {"name": "Front 3", "kind": "cube", "at": [-3.0, 0.15, 4.625], "scale": [0.45, 0.15, 0.375], "material": {"made_of": "plaster"}},
+   {"name": "Front 4", "kind": "cube", "at": [-1.5, 0.15, 2.5], "scale": [1.05, 0.15, 2.5], "material": {"made_of": "plaster"}},
+   {"name": "Front 5", "kind": "cube", "at": [0.0, 0.15, 1.45], "scale": [0.45, 0.15, 1.45], "material": {"made_of": "plaster"}},
+   {"name": "Front 6", "kind": "cube", "at": [0.0, 0.15, 4.625], "scale": [0.45, 0.15, 0.375], "material": {"made_of": "plaster"}},
+   {"name": "Front 7", "kind": "cube", "at": [1.5, 0.15, 2.5], "scale": [1.05, 0.15, 2.5], "material": {"made_of": "plaster"}},
+   {"name": "Front 8", "kind": "cube", "at": [3.0, 0.15, 1.45], "scale": [0.45, 0.15, 1.45], "material": {"made_of": "plaster"}},
+   {"name": "Front 9", "kind": "cube", "at": [3.0, 0.15, 4.625], "scale": [0.45, 0.15, 0.375], "material": {"made_of": "plaster"}},
+   {"name": "Front 10", "kind": "cube", "at": [3.975, 0.15, 2.5], "scale": [0.525, 0.15, 2.5], "material": {"made_of": "plaster"}},
+   {"name": "House", "kind": "cube", "at": [0.0, 3.15, 2.5], "scale": [4.5, 2.85, 2.5], "material": {"made_of": "plaster"}},
+   {"name": "Glass 1", "kind": "cube", "at": [-3.0, 0.24, 3.575], "scale": [0.45, 0.04, 0.675], "material": {"colour": "#10161c", "rough": 0.08}},
+   {"name": "Sill 1", "kind": "cube", "at": [-3.0, 0.015, 2.865], "scale": [0.53, 0.085, 0.035], "material": {"made_of": "concrete"}, "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Shutter 1a", "kind": "cube", "at": [-3.695, -0.028, 3.58], "scale": [0.225, 0.023, 0.67], "material": {"made_of": "painted-metal", "tint": "#7d95a6"}, "modifiers": [{"type": "bevel", "width": 0.006, "segments": 2}]},
+   {"name": "Shutter 1b", "kind": "cube", "at": [-2.305, -0.028, 3.58], "scale": [0.225, 0.023, 0.67], "material": {"made_of": "painted-metal", "tint": "#7d95a6"}, "modifiers": [{"type": "bevel", "width": 0.006, "segments": 2}]},
+   {"name": "Glass 2", "kind": "cube", "at": [0.0, 0.24, 3.575], "scale": [0.45, 0.04, 0.675], "material": {"colour": "#10161c", "rough": 0.08}},
+   {"name": "Sill 2", "kind": "cube", "at": [0.0, 0.015, 2.865], "scale": [0.53, 0.085, 0.035], "material": {"made_of": "concrete"}, "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Shutter 2a", "kind": "cube", "at": [-0.695, -0.028, 3.58], "scale": [0.225, 0.023, 0.67], "material": {"made_of": "painted-metal", "tint": "#7d95a6"}, "modifiers": [{"type": "bevel", "width": 0.006, "segments": 2}]},
+   {"name": "Shutter 2b", "kind": "cube", "at": [0.695, -0.028, 3.58], "scale": [0.225, 0.023, 0.67], "material": {"made_of": "painted-metal", "tint": "#7d95a6"}, "modifiers": [{"type": "bevel", "width": 0.006, "segments": 2}]},
+   {"name": "Glass 3", "kind": "cube", "at": [3.0, 0.24, 3.575], "scale": [0.45, 0.04, 0.675], "material": {"colour": "#10161c", "rough": 0.08}},
+   {"name": "Sill 3", "kind": "cube", "at": [3.0, 0.015, 2.865], "scale": [0.53, 0.085, 0.035], "material": {"made_of": "concrete"}, "modifiers": [{"type": "bevel", "width": 0.01, "segments": 2}]},
+   {"name": "Shutter 3a", "kind": "cube", "at": [2.305, -0.028, 3.58], "scale": [0.225, 0.023, 0.67], "material": {"made_of": "painted-metal", "tint": "#7d95a6"}, "modifiers": [{"type": "bevel", "width": 0.006, "segments": 2}]},
+   {"name": "Shutter 3b", "kind": "cube", "at": [3.695, -0.028, 3.58], "scale": [0.225, 0.023, 0.67], "material": {"made_of": "painted-metal", "tint": "#7d95a6"}, "modifiers": [{"type": "bevel", "width": 0.006, "segments": 2}]},
+   {"name": "Roof", "kind": "cube", "at": [0, 1.35, 5.72], "scale": [4.75, 1.95, 0.07], "turn": [27, 0, 0], "material": {"made_of": "clay"}},
+   {"name": "Roof behind", "kind": "cube", "at": [0, 4.75, 5.72], "scale": [4.75, 1.95, 0.07], "turn": [-27, 0, 0], "material": {"made_of": "clay"}},
+   {"name": "Chimney", "kind": "cube", "at": [3.35, 2.95, 6.25], "scale": [0.35, 0.35, 1.25], "material": {"made_of": "old-brick"}}
+  ]
+ },
+ "body": {"as": "stays", "solid": [{"name": "House", "kind": "cube", "at": [0.0, 3.0, 2.5], "scale": [4.5, 3.0, 2.5], "material": {"colour": "#888888"}}]}
+}

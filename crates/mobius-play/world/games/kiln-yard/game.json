@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "name": "Kiln Yard",
+ "play": "you",
+ "start": [15.2, 17.2, 0.05],
+ "facing": 58,
+ "hearts": 0,
+ "moves": {"speed": 3.4, "quick": 10, "jump": 0.7},
+ "camera": {"view": "behind", "back": 3.1, "down": 9, "wide": 52},
+ "sky": {"made": {"time": 16.3, "clouds": 0.5, "haze": 0.3, "thin": 0.35}, "sun": {"from": 232}},
+ "lens": {"look": "golden", "much": 0.35, "bright": 0.3, "glow": 0.3, "corners": 0.25},
+ "screen": [{"show": {"words": "Blue pots: {pots} of 6"}, "at": "top left"}]
+}
