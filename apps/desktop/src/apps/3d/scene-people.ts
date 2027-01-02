@@ -116,7 +116,7 @@ const starter = (name: string, face: number, sex: number, age: number, skin: num
 /** Faces to start from, each with a picture of it (`start-1` and on). None of them is anybody. */
 export const STARTERS: readonly { name: string; person: Starter }[] = [
   starter('Short black hair, 32', 13, 1, 32, 0.34, 'brown', '#17110e', CUTS['side-part']!.hair),
-  starter('Long red hair, freckles, 29', 14, 0, 29, 0.05, 'green', '#55301c', strands(0.24), 0.7),
+  starter('Long red hair, freckles, 29', 14, 0, 29, 0.05, 'green', '#7c3a1c', strands(0.24), 0.7),
   starter('Cropped black hair, 27', 2, 0, 27, 0.8, 'brown', '#100c0a', strands(0.012, { curl: 0.8 })),
   starter('Short gray hair, 65', 3, 1, 65, 0.14, 'blue', '#6f6a63', { ...CUTS['swept-back']!.hair, long: 0.045 }),
   starter('Long black hair, 41', 6, 0, 41, 0.52, 'brown', '#15100d', strands(0.3)),

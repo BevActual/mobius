@@ -87,10 +87,10 @@ ${many ? `    if (n < 0) {
         float x = dot(e2.xyz, r) * id;
         if (x <= 0.0 || x >= far) continue;
         if (e1.w > 1.5) {
-          // What is see-through in its picture is not there; half see-through, not there half of the time, which leaves hair a soft edge.
+          // What is see-through in its picture is not there; half see-through, not there half of the time (spread evenly over the samples), which leaves hair a soft edge.
           vec4 n0 = at(shading, t * 4), n1 = at(shading, t * 4 + 1), n2 = at(shading, t * 4 + 2), vs = at(shading, t * 4 + 3); float w = 1.0 - u - v;
           vec2 q = vec2(n0.w * w + n1.w * u + n2.w * v, vs.x * w + vs.y * u + vs.z * v);
-          if (textureLod(pictures, vec3(q, at(mats, int(p.w) * ${MAT} + 2).x - 1.0), 0.0).a < 0.15 + 0.7 * float(mix32(seed ^ uint(turn * 7919 + t)) >> 8) / 16777216.0) continue;
+          if (textureLod(pictures, vec3(q, at(mats, int(p.w) * ${MAT} + 2).x - 1.0), 0.0).a < 0.15 + 0.7 * fract(float(mix32(seed ^ uint(t)) >> 8) / 16777216.0 + 0.61803399 * float(turn))) continue;
         }
         if (shadow) {
           if (e1.w != 1.0 || !clear) { through = vec3(0.0); return true; }
@@ -139,7 +139,7 @@ vec3 shares(Stuff m, float nv) {
 ${STRAND_GLSL}/** How much of the light from l goes to v (the angle counted in), and how likely l would be picked. */
 vec3 passed(Stuff m, vec3 n, vec3 v, vec3 l, vec3 share, out float pdf) {
   float nv = max(dot(n, v), 1e-4), nl = dot(n, l);
-  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return min(strandOf(m.along, m.base, m.a, v, l), m.base * 2.0 + 0.07); }
+  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return min(strandOf(m.along, m.base, m.a, v, l), m.base * 2.0 + 0.1) * m.shine; }
   pdf = 0.0;
   if (nl <= 0.0) return vec3(0.0);
   vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
@@ -271,12 +271,16 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     if (m8.z > 0.5) {
       // A strand runs the way its picture would lie down it.
       vec2 a = vec2(n1.w - n0.w, vs.y - vs.x), c = vec2(n2.w - n0.w, vs.z - vs.x); vec3 w_ = (e2 * a.x - e1 * c.x) * (a.x * c.y - a.y * c.x < 0.0 ? -1.0 : 1.0);
-      if (dot(w_, w_) > 0.0) { m.strand = true; m.along = normalize(w_); m.metal = 0.0; }
+      if (dot(w_, w_) > 0.0) { m.strand = true; m.metal = 0.0;
+        // No two hairs of a lock shine at quite the same place, nor as much: some lie deeper than others.
+        float hair = m2.x > 0.5 ? textureLod(pictures, vec3(tuv, m2.x - 1.0), 0.0).r : 0.8;
+        m.along = normalize(normalize(w_) + n * (hair - 0.75) * 0.7); m.shine = 0.15 + 1.05 * smoothstep(0.5, 1.0, hair);
+      }
     }
     m.emit = m.base * m1.y;
     // A normal bent away from the eye by smooth shading is brought back to its edge.
     float back_ = dot(n, v); if (back_ < 0.001) n = normalize(n - v * (back_ - 0.001) * 1.001);
-    if (!guide && (m.glass < 0.5 || step_ > 2)) { guide = true; albedo = mix(m.base, vec3(1.0), clamp(m.coat * 0.2, 0.0, 1.0)); face = vec4(n, step_ == 0 ? far : far + 1.0); }
+    if (!guide && (m.glass < 0.5 || step_ > 2)) { guide = true; albedo = m.strand ? m.base + 0.1 * m.shine : mix(m.base, vec3(1.0), clamp(m.coat * 0.2, 0.0, 1.0)); face = vec4(n, step_ == 0 ? far : far + 1.0); }
     else if (step_ == 0) face = vec4(n, far);
     if (m1.y > 0.0) {
       // Of what stands in many places, no light is looked for: all that is met counts.

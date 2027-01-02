@@ -46,6 +46,10 @@ export interface PatchBox {
   proposed?: boolean;
   /** Switched off: shown, and passed by. */
   off?: boolean;
+  /** Several as one: others show behind it. */
+  several?: boolean;
+  /** Its ports are named even where there is only one on a side. */
+  named?: boolean;
   /** The box's body. Put a `<Port>` beside a control to let a cable reach it. */
   children?: ReactNode;
 }
@@ -789,6 +793,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
                     data-selected={chosen || undefined}
                     data-proposed={b.proposed || undefined}
                     data-off={b.off || undefined}
+                    data-several={b.several || undefined}
                     style={{ left: b.x, top: b.y }}
                     onKeyDown={boxKeys(b)}
                     onPointerDownCapture={(e) => { if (e.button !== 0 && e.button !== 2) return; if (e.button === 0 && e.shiftKey && onChoose && !space.current) { onChoose(chosen ? (many ?? []).filter((id) => id !== b.id) : [...(many ?? []), b.id]); return; } if (!chosen && !space.current) onSelect?.({ kind: 'box', id: b.id }); }}
@@ -798,11 +803,11 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
                     </div>
                     <div className="ui-patch-body">
                       <div className="ui-patch-ports" data-side="in">
-                        {b.inputs?.map((p) => <Port key={p.id} id={p.id} label={p.label} kind={p.kind} side="in" edge named={named(b.inputs)} />)}
+                        {b.inputs?.map((p) => <Port key={p.id} id={p.id} label={p.label} kind={p.kind} side="in" edge named={named(b.inputs) || !!b.named} />)}
                       </div>
                       {b.children !== undefined && <div className="ui-patch-content">{b.children}</div>}
                       <div className="ui-patch-ports" data-side="out">
-                        {b.outputs?.map((p) => <Port key={p.id} id={p.id} label={p.label} kind={p.kind} side="out" edge named={named(b.outputs)} />)}
+                        {b.outputs?.map((p) => <Port key={p.id} id={p.id} label={p.label} kind={p.kind} side="out" edge named={named(b.outputs) || !!b.named} />)}
                       </div>
                     </div>
                   </div>

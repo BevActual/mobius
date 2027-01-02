@@ -375,3 +375,48 @@ test('nodes by hand: several moved and copied at once, one switched off, one mad
   await shell().keyboard.up('Control');
   await expect(wires).toHaveCount(1);
 });
+
+test('nodes as a group: its sliders on the front, opened, a setting ticked, kept for later and taken apart', async () => {
+  test.setTimeout(120_000);
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Make a material…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' }), node = (name: string) => maker.getByRole('group', { name, exact: true }), head = (name: string) => node(name).locator('.ui-patch-head'), wires = maker.locator('path.ui-cable[data-cable]');
+  await maker.getByRole('button', { name: 'Mossy rock', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Nodes' }).click();
+  await head('Moss').click();
+  await shell().keyboard.press('Control+g');
+  await expect(node('Group')).toHaveAttribute('data-several', 'true');
+  await expect(wires).toHaveCount(2);
+  const card = maker.getByRole('region', { name: 'Group' });
+  await card.getByRole('textbox', { name: 'Name of the group' }).fill('Mossy');
+  await shell().keyboard.press('Enter');
+  const mossy = maker.getByRole('region', { name: 'Mossy' });
+  await expect(mossy.getByRole('slider')).toHaveCount(1);
+  await shot('62-nodes-group.png');
+  // Inside: a way in, what is in it, a way out; a tick brings a slider to the front.
+  await mossy.getByRole('button', { name: 'Open it' }).click();
+  await expect(maker.getByRole('navigation', { name: 'Open groups' })).toContainText('Mossy');
+  await expect(wires).toHaveCount(2);
+  for (const name of ['In', 'Moss', 'Out']) await expect(node(name)).toBeVisible();
+  await head('Moss').click();
+  await maker.getByRole('button', { name: 'Thick on the front of Mossy' }).click();
+  await expect(maker.getByRole('button', { name: 'Thick on the front of Mossy' })).toHaveAttribute('aria-pressed', 'true');
+  await shot('63-nodes-inside.png');
+  // Back with Escape; it is chosen, and has the new slider.
+  await shell().keyboard.press('Escape');
+  await expect(mossy.getByRole('slider', { name: 'Thick' })).toBeVisible();
+  // Kept, and added from the list.
+  await mossy.getByRole('button', { name: 'Keep for later' }).click();
+  await expect(mossy.getByRole('button', { name: 'Forget it' })).toBeVisible();
+  await maker.getByRole('button', { name: 'Add', exact: true }).click();
+  await maker.getByRole('combobox', { name: 'Find a node' }).fill('mossy');
+  await shell().keyboard.press('Enter');
+  await expect(node('Mossy')).toHaveCount(2);
+  await mossy.getByRole('button', { name: 'Take away' }).click();
+  await head('Mossy').click();
+  await mossy.getByRole('button', { name: 'Ungroup' }).click();
+  await expect(node('Moss')).toBeVisible();
+  await expect(node('Mossy')).toHaveCount(0);
+  await expect(wires).toHaveCount(2);
+});

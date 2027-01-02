@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { bypassed, copiesOf, framesOf, inFrame, nodesOf, newNode, putBetween, readNodes, rowOf, turnedInto, without } from './scene-nodes';
+import { bypassed, copiesOf, countOf, flat, framesOf, grouped, inFrame, nodesOf, newNode, putBetween, readGroup, readNodes, rowOf, shownBy, specOf, turnedInto, turnedTo, ungrouped, valueOf, without, withLevel } from './scene-nodes';
 import { parseScene, writeScene, geometryOf, type SceneObject } from './scene-format';
 import { laid } from './scene-lay';
 import { MADE, OVER, RULE, STARTS, another, madeName, readRecipe } from './scene-made';
@@ -83,4 +83,32 @@ test('nodes in a frame share its name, and no two frames have one name', () => {
 test('taking a node away joins what it was between', () => {
   const left = without(nodesOf(STARTS[2].recipe), 'n2');
   assert.deepEqual(left.map((n) => n.id), ['n1', 'end']); assert.deepEqual(left[1]!.wires, { all: ['n1', 'all'] });
+});
+const end = (nodes: readonly { id: string; wires: object }[]) => nodes.find((x) => x.id === 'end')!.wires;
+test('some of them as a group make what they made, with the first slider of each on its front', () => {
+  const was = [...mossy(), { ...newNode('clouds', 'c', 0, 300) }].map((x) => (x.id === 'n2' ? { ...x, wires: { ...x.wires, much: ['c', 'v'] as const } } : x)), { nodes, id } = grouped(was, ['n2'], 'Mossy')!, g = nodes.find((x) => x.id === id)!;
+  assert.deepEqual(specOf(g).ins.map((p) => p.name), ['On', 'How much']); assert.deepEqual(specOf(g).outs.map((p) => p.carries), ['material']); assert.deepEqual(end(nodes), { all: [id, 'o1'] });
+  const now = flat(nodes), moss = now.find((x) => x.id === `${id}/n2`)!;
+  assert.deepEqual(moss.wires, { a: ['n1', 'all'], much: ['c', 'v'] }); assert.deepEqual(end(now), { all: [`${id}/n2`, 'all'] });
+  assert.deepEqual(specOf(g).settings.map((t) => t.name), ['Moss: patches']);
+  assert.deepEqual(readNodes(JSON.parse(JSON.stringify(nodes))), nodes);
+  // Taken apart, it is as it was.
+  const { nodes: back, made } = ungrouped(nodes, id); assert.deepEqual(back.find((x) => x.id === made[0])!.wires, { a: ['n1', 'all'], much: ['c', 'v'] }); assert.deepEqual(end(back), { all: [made[0], 'all'] });
+});
+test('a slider on the front turns what is in it, and a wire into it goes there, through two groups', () => {
+  const one = grouped(mossy(), ['n2'], 'Inner')!, two = grouped([...one.nodes, newNode('clouds', 'c', 0, 300)], [one.id], 'Outer')!, g = two.nodes.find((x) => x.id === two.id)!, t = specOf(g).settings[0]!;
+  const turned = two.nodes.map((x) => (x === g ? { ...turnedTo(g, t.id, 0.9), wires: { ...g.wires, [t.id]: ['c', 'v'] as const } } : x)), moss = flat(turned).find((x) => x.kind === 'moss')!;
+  assert.equal(valueOf(turned.find((x) => x.id === two.id)!, t.id), 0.9); assert.equal(moss.values[0], 0.9); assert.deepEqual(moss.wires, { a: ['n1', 'all'], much: ['c', 'v'] });
+  assert.equal(shownBy(turned, []).get(two.id), moss.id); assert.equal(shownBy(turned, [two.id]).get(one.id), moss.id);
+});
+test('what stands between two goes into the group with them, and what a group no longer has is not wired', () => {
+  const nodes = [...mossy(), { ...newNode('dirt', 'd', 0, 0), wires: { a: ['n2', 'all'] as const } }].map((x) => (x.id === 'end' ? { ...x, wires: { all: ['d', 'all'] as const } } : x)), { nodes: now, id } = grouped(nodes, ['n1', 'd'])!;
+  assert.deepEqual(now.map((x) => x.id).sort(), ['end', id].sort());
+  const g = now.find((x) => x.id === id)!, less = withLevel(now, [id], g.inside!.map((x) => (x.kind === 'out' ? { ...x, ports: [], wires: {} } : x))); assert.deepEqual(end(less), {});
+  assert.deepEqual(withLevel(now, [id], without(g.inside!, 'n1')).find((x) => x.id === id)!.front!.map((f) => f.of), ['n2', 'd']);
+});
+test('a group switched off is passed by, and too many in groups are not read', () => {
+  const { nodes, id } = grouped(mossy(), ['n2'])!; assert.deepEqual(end(flat(nodes.map((x) => (x.id === id ? { ...x, off: true as const } : x)))), { all: ['n1', 'all'] });
+  const much = { id: 'g', kind: 'group', inside: [{ id: 'in', kind: 'in' }, { id: 'out', kind: 'out' }, ...Array.from({ length: 80 }, (_, i) => ({ id: `a${i}`, kind: 'clouds' }))] };
+  assert.ok(countOf(readNodes([{ id: 'end', kind: 'material' }, much]) ?? []) <= 60); assert.equal(readGroup({ kind: 'group', inside: [] }), null); assert.equal(readGroup(nodes.find((x) => x.id === id))!.name, 'Group');
 });
