@@ -332,9 +332,15 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   const grass = inspector().getByRole('button', { name: /^Grass is made of/ });
   await expect(grass).toHaveText('Plain color');
   const gallery = () => shell().getByRole('dialog', { name: 'What grass is made of' });
-  const fromHere = async () => { await gallery().getByRole('button', { name: 'A picture of mine…' }).click(); await shell().getByRole('menuitem', { name: 'From this computer…' }).click(); };
   await grass.click();
-  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), fromHere()]);
+  await gallery().getByRole('button', { name: 'Old pine' }).click({ trial: true });
+  const stood = await gallery().boundingBox();
+  await gallery().getByRole('button', { name: 'A picture of mine…' }).click({ timeout: 15_000 });
+  const fromHere = shell().getByRole('menuitem', { name: 'From this computer…' });
+  await expect(fromHere).toBeVisible();
+  // The gallery stays where it stands while a menu is open in it: it went down a little, and a press in the menu missed.
+  expect(await gallery().boundingBox()).toEqual(stood);
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser', { timeout: 20_000 }), fromHere.click({ timeout: 15_000 })]);
   await chooser.setFiles({ name: 'Warm Sand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
   await expect(grass).toHaveText('Warm sand');
   const beside = path.join(folder(), 'Lantern Island files');
