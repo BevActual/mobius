@@ -2,7 +2,7 @@
  * A receipt dropped on Money finds its payment: it is read on this computer, matched to the payment it is for, kept
  * with it and filed, and the card says why it is that one. When it can't be sure it asks, and it never guesses.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { money, type Book, type Txn } from './money-format';
 import { categoryFor } from './money-logic';
 import { paymentFor, readReceipt, sells, shopName, whyWords, type Found, type Receipt } from './receipt-match';
@@ -149,8 +149,15 @@ function Paper({ dropped, lines, to, away }: { dropped: DroppedReceipt; lines: r
   const [gone, setGone] = useState(false);
   /** A picture the window cannot draw (HEIC from an iPhone): its words stand for it. */
   const [undrawn, setUndrawn] = useState(false);
-  const picture = useMemo(() => (dropped.file.type.startsWith('image/') ? URL.createObjectURL(dropped.file) : null), [dropped.file]);
-  useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => {
+    const { file } = dropped;
+    if (!file.type.startsWith('image/') || file.size > MOST) return undefined;
+    let live = true;
+    // As a data: address: the window's rules let pictures load from those, not from blob: ones.
+    void base64Of(file).then((b) => { if (live) setPicture(`data:${file.type};base64,${b}`); }, () => undefined);
+    return () => { live = false; };
+  }, [dropped]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || (!to && !away)) return undefined;

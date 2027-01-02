@@ -515,3 +515,25 @@ test('a receipt finds its payment, is kept and filed with it, and Undo puts it b
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect.poll(() => rows('2026').find((r) => r.includes('Corner Bakery'))).toMatch(/,2026-04-20,a1,Corner Bakery,-4\.20,.*,Receipt 2026-04-20 Corner Bakery\.pdf$/);
 });
+
+test('a picture of a receipt is drawn where it was let go, from an address the window allows', async () => {
+  fs.mkdirSync(path.dirname(year('2026')), { recursive: true });
+  fs.writeFileSync(bookFile(), STARTER);
+  fs.writeFileSync(year('2026'), 'id,date,account,payee,amount,category,memo,ref,splits,receipt\nt1,2026-04-14,a1,CORNER SHOP,-4.20,,,,,\n');
+  await start();
+  await show('Transactions');
+  await expect(view().getByRole('button', { name: 'CORNER SHOP', exact: true })).toBeVisible();
+  // These tests run without the window's own rules (bypassCSP), so what matters is the address: img-src has data:, not blob:.
+  const drawn = await shell().evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40; canvas.height = 60;
+    canvas.getContext('2d')!.fillRect(5, 5, 20, 30);
+    const blob = await new Promise<Blob>((r) => { canvas.toBlob((b) => r(b!), 'image/png'); });
+    const seen = new Promise<string>((r) => { const look = new MutationObserver(() => { const img = document.querySelector<HTMLImageElement>('.receipt-paper img'); if (img) { look.disconnect(); void img.decode().then(() => r(`${img.src.slice(0, 22)} ${img.naturalWidth}`), () => r('not drawn')); } }); look.observe(document.body, { childList: true, subtree: true }); });
+    const moved = new DataTransfer();
+    moved.items.add(new File([blob], 'receipt.png', { type: 'image/png' }));
+    document.querySelector('.money-view')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: moved, clientX: 700, clientY: 300 }));
+    return Promise.race([seen, new Promise<string>((r) => { setTimeout(() => r('never shown'), 8000); })]);
+  });
+  expect(drawn).toBe('data:image/png;base64, 40');
+});
