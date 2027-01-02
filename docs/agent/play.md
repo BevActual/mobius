@@ -40,6 +40,10 @@ high the sun stands (at night the moon, with stars); `clouds` how much of the sk
 (0 to 1 each), and another `seed` is other clouds. A storm: `"clouds":0.97,"tall":5,"low":0.7,"haze":0.3`. A calm summer day: `"clouds":0.4`. Sunlight, colours and how far one sees follow from it: leave them out.
 Without `real` or `made` the sky is painted in the four colours, which suits a game drawn in plain colours.
 
+`lens` is how it is photographed, beside `camera`: `"lens":{"look":"cinema","much":0.8,"focus":"you","blur":0.4}`. `look` is `golden`, `cold`, `faded`, `bleached`, `vivid`, `cinema` or `black-and-white`, `much` how much of it. `focus` is `you`
+(through the eyes: what one looks at), a thing's id, or metres; without it all is sharp. `bright` is stops (-4 to 4), `glow` (usual 0.3), `corners`, `grain` and `smear` (what moves) go from 0 to 1, and `"adapts":false` stops the eye getting used to
+the dark. Say only what is asked for: a little goes a long way.
+
 `camera` has a `view`: `behind` (usual), `above`, `side` (the way one faces at the start is to the right: lay the level out along
 it) or `eyes` (through the eyes of who you play). `{"view":"side"}` is enough; `back`, `down` and `wide` change what is usual.
 `play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far

@@ -92,6 +92,8 @@ pub struct Game {
     #[serde(default)]
     pub camera: Camera,
     #[serde(default)]
+    pub lens: crate::lens::Lens,
+    #[serde(default)]
     pub sky: Sky,
     /// How wide one square of the world is, and how far round the player squares are kept, in metres.
     #[serde(default = "square")]
@@ -956,6 +958,7 @@ impl Pack {
         if !(0.1..=100.0).contains(&g.moves.speed) || !(0.0..=100.0).contains(&g.moves.jump) { return Err("game.json: speed is from 0.1 to 100 metres a second, and jump from 0 to 100 metres.".into()) }
         if !(1..=5).contains(&g.moves.jumps) { return Err("game.json: jumps is how many times one jumps before one stands again, from 1 to 5.".into()) }
         if g.flat.is_some_and(|f| !(0.1..=20.0).contains(&f.square)) { return Err("game.json: a square of a flat game's ground is from 0.1 to 20 metres wide.".into()) }
+        self.game.lens.check().map_err(|why| format!("game.json: {why}"))?;
         for (id, l) in self.levels.iter() { if let Some(sky) = &l.own.sky { crate::skies::check(sky).map_err(|why| format!("{}: {why}", if id == FIRST { "game.json".to_owned() } else { format!("levels/{id}/level.json") }))? } }
         for (name, &k) in &self.names {
             let look = &self.kinds[k].look;

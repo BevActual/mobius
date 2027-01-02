@@ -39,7 +39,9 @@ export const VIEWS: readonly { id: View; name: string; back: number; from: numbe
 export const viewOf = (f: GameFile) => VIEWS.find((v) => v.id === f.camera?.view) ?? VIEWS[0]!;
 /** How wide one sees through somebody's eyes when the game does not say, from top to bottom in degrees. */
 export const EYES_WIDE = 65;
-export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What is on the screen while one plays; without it, hearts and what is to be lit. */ screen?: Piece[]; /** What the place it starts in is called, when there are more. */ level?: string }
+/** How a game is photographed: what it does not say is as usual (play-lens.ts). */
+export interface Lens { look?: string; much?: number; /** `you`, a thing's id, or so many metres off; without it everything is. */ focus?: string | number; blur?: number; /** In stops. */ bright?: number; adapts?: boolean; glow?: number; corners?: number; grain?: number; smear?: number }
+export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; lens?: Lens; sky?: Sky; square?: number; music?: string; hearts?: number; /** What is on the screen while one plays; without it, hearts and what is to be lit. */ screen?: Piece[]; /** What the place it starts in is called, when there are more. */ level?: string }
 /** A place of the game: the one it starts in is the game's own, the others have a folder in `levels/`. */
 export interface Level { id: string; name: string; start: V3; facing?: number; sky?: Sky; music?: string }
 export const FIRST = 'first';
@@ -156,6 +158,8 @@ export function changeFile(texts: Texts, change: (file: GameFile) => void, level
   const patch: Patch = {};
   for (const k of ['start', 'facing', 'sky', 'music'] as const) if (JSON.stringify(now[k]) !== JSON.stringify(own[k] ?? file[k])) { if (now[k] === undefined) delete own[k]; else Object.assign(own, { [k]: now[k] }); patch[path] = `${written(own)}\n`; }
   const { name: _n, start: _s, facing: _f, sky: _k, music: _m, ...rest } = now, next = { ...file, ...rest };
+  // What was taken away is not there any more; a level's own things are not the game's.
+  for (const k of Object.keys(file) as (keyof GameFile)[]) if (!(k in now)) delete next[k];
   if (JSON.stringify(next) !== JSON.stringify(file)) patch['game.json'] = `${written(next)}\n`;
   return patch;
 }

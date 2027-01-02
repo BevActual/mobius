@@ -133,6 +133,11 @@ sides; read and shared as surfaces are, with its colours painted until it is the
 whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
 has the skies as small pictures, seen in the game while the mouse rests on one, and the sun has a handle on the picture, on a ball round what one looks at.
 
+**It is seen with a camera.** A game's `lens` (`world/src/lens.rs`, `src/lens.rs`) says what is in focus (`you`, a thing, or so many metres off) and how soft the rest is, how bright it comes out in stops, the glow, dark corners and
+grain, how much what moves is smeared, and a film look. The look, corners and grain are one pass over the finished picture (`src/film.wgsl`), so they are there without a graphics card too; the blurs are Bevy's own. How soft far things get is given
+as a part of the picture's height, and how open the lens is follows from it, so that the same number looks the same near and far, in a small window and a large one. While one builds all is sharp, unless the card is open. Its small
+pictures are of the game itself, taken with each look (`Glance`).
+
 **Skies can be made.** A sky's `made` says the time of day, the clouds, the haze and the wind, and the rest follows by rule (`world/src/air.rs`, `src/skymaker.rs`, `skymaker.wgsl`): what the air leaves of the sun's light, the
 sky's blue and its red evenings (Rayleigh, dust and ozone, as in Hillaire 2020), clouds as real bodies the light goes through, the moon and the stars. The graphics card draws it into the same kind of picture a photographed
 sky is, a sixteenth of its dots at a time, over some seconds, so everything that works with those works with it, and a sky that stands still costs nothing once it is drawn. In the wind it goes on being drawn. The sun's

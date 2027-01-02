@@ -33,7 +33,7 @@ addEventListener('message', (e) => {
     tell({ spots: [[0, 700, 400], [1, 712, 420]] });
   }
   if (ask.do === 'again') tell({ ran: { rule: 0, not: false, chose: [[0, false]], waits: false } });
-  if (ask.do === 'views') for (const view of ['behind', 'above', 'side', 'eyes']) tell({ view, wide: 2, high: 1, dots: btoa('abcdefgh') });
+  if (ask.do === 'views') for (const view of ['behind', 'above', 'side', 'eyes']) { tell({ view, wide: 2, high: 1, dots: btoa('abcdefgh') }); tell({ view: null, look: { behind: 'golden', above: 'cold', side: 'cinema', eyes: 'faded' }[view], wide: 2, high: 1, dots: btoa('abcdefgh') }); }
   if (ask.do === 'place') tell({ place: { at: [2, 1, 0], way: 90 } });
   if (ask.do === 'play_on') tell({ looks: null });
   if (ask.do === 'level') tell({ level: ask.id });
@@ -445,6 +445,37 @@ test('a sky is made by hand: begun from one, at a time of day, with its clouds',
   await expect.poll(sky).toEqual({ real: 'small-clouds' });
   await shell().keyboard.press('Control+z');
   await expect.poll(() => sky().made?.time).toBe(20);
+});
+
+test('the camera has a film look, a focus and a lens, and says only what is other', async () => {
+  await island();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await part('Picture');
+  const lens = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')) as { lens?: object }).lens;
+  await expect(asked().filter({ hasText: '"lens","on":true' })).toHaveCount(1);
+  const changes = asked().filter({ hasText: '"do":"change"} game.json' }), before = await changes.count();
+  await inspector().getByRole('button', { name: 'Cinema' }).hover();
+  await expect.poll(() => changes.count()).toBeGreaterThan(before);
+  expect(lens()).toBeUndefined();
+  await inspector().getByRole('button', { name: 'Cinema' }).click();
+  await expect.poll(lens).toEqual({ look: 'cinema' });
+  await inspector().getByRole('combobox', { name: 'In focus' }).click();
+  await shell().getByRole('option', { name: 'Who you play' }).click();
+  await expect.poll(lens).toEqual({ look: 'cinema', focus: 'you' });
+  const corners = inspector().getByRole('slider', { name: 'Dark corners' });
+  await corners.focus();
+  await corners.press('ArrowRight');
+  await expect.poll(lens).toEqual({ look: 'cinema', focus: 'you', corners: 0.05 });
+  await inspector().getByRole('button', { name: 'Cinema' }).scrollIntoViewIfNeeded();
+  await shot('play-19-camera.png');
+  await inspector().getByRole('switch', { name: 'Gets used to the dark' }).click();
+  await expect.poll(lens).toEqual({ look: 'cinema', focus: 'you', corners: 0.05, adapts: false });
+  await inspector().getByRole('button', { name: 'As it is' }).click();
+  await expect.poll(lens).toEqual({ focus: 'you', corners: 0.05, adapts: false });
+  await part('You');
+  await expect(asked().filter({ hasText: '"lens","on":false' })).toHaveCount(1);
 });
 
 test('a rule is read as steps, asks something, and shows which way it went', async () => {

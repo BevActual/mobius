@@ -13,13 +13,14 @@ import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PointMenu, PanelTab, ToolbarUndoFrom, Menu, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { sunAt } from './play-skies';
-import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, wins, FIRST, GROUND, type Game, type Patch, type Texts, type Thing, type Do, type Rule, type V3 } from './play-format';
+import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, viewOf, wins, FIRST, GROUND, type Game, type Lens, type Patch, type Texts, type Thing, type Do, type Rule, type V3 } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { canDrive, paveRoad, playAs, readyCar, roadOf, setDrive, setWeight, setWho, type Drive, type RoadAt, type Who } from './play-drive';
 import { PlayBack } from './PlayBack';
 import { beside, farToNear, grounds, isFlat, paintSquares, setMoves, setStrip } from './play-flat';
 import { usePlayDrawn } from './usePlayDrawn';
 import { Drawings, FlatPanel, GroundPanel, LayerPanel, gameSheet, isSolid, kindLook, oneOf, type From } from './PlayFlat';
+import { LensPanel } from './PlayLens';
 import { PlayBring } from './PlayBring';
 import { pictureFor, pictureHere } from './play-picture';
 import { CarPanel, RoadPanel } from './PlayDrive';
@@ -137,6 +138,7 @@ function Cover({ path, modified }: { path: string; modified: number }) {
   return <span className="wall-cover play-cover" data-app="play">{picture && <img src={`data:image/jpeg;base64,${picture}`} alt="" draggable={false} />}</span>;
 }
 
+const withLens = (texts: Texts, lens: Lens | undefined, level: string): Patch => changeFile(texts, (f) => { if (lens) f.lens = lens; else delete f.lens; }, level);
 const LIMIT = 100;
 const NO_DATA: Readonly<Record<string, string>> = {};
 
@@ -384,10 +386,10 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const gameNow = useRef(game);
   gameNow.current = game;
   /** What is only looked at, on the thing itself, before it is taken. */
-  const [sunHeld, setSunHeld] = useState(false);
+  const [sunHeld, setSunHeld] = useState(false), [lensHeld, setLensHeld] = useState(false);
   const [tried, setTried] = useState<Patch | null>(null), seen = useMemo(() => (texts && tried ? apply(texts, tried) : texts), [texts, tried]);
   const play = usePlayGame({
-    name: title, texts: wrong && !last.current ? null : seen, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, sun: sunHeld && mode === 'build' && !map, resting: away, covered: filled ? 0 : bar,
+    name: title, texts: wrong && !last.current ? null : seen, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, sun: sunHeld && mode === 'build' && !map, lens: lensHeld, resting: away, covered: filled ? 0 : bar,
     hears: {
       chosen: (id, more) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); setAlso(t ? more : []); setKindShown(null); },
       placed: (all) => { const g = gameNow.current; if (g) change(placeAll(g, all)); },
@@ -777,7 +779,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
                 onSet={(to) => set(thing.id, to)} onMore={() => void put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMoves={(on) => mind(on ? {} : null)} />
              : flat && texts ? <FlatPanel game={game} drawings={drawings(game.file.play)} onPlayAs={(kind) => change(playAs(texts, game, kind))} onMoves={(to) => change(setMoves(texts, to))}
                 onCamera={(back) => change(changeFile(texts, (f) => { f.camera = { ...f.camera, back }; }, game.level))} onMusic={(music) => change(changeFile(texts, (f) => { if (music) f.music = music; else delete f.music; }, game.level))} />
-             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <><CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />{moves(game.file.play, 'you')}</>} light={texts && <Light sky={game.file.sky} facing={game.file.facing} onHandle={setSunHeld} onSky={(sky) => { setTried(null); change(changeFile(texts, (f) => { f.sky = sky; }, game.level)); }} onTry={(sky) => setTried(sky && changeFile(texts, (f) => { f.sky = sky; }, game.level))} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <><CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />{moves(game.file.play, 'you')}</>} light={texts && <Light sky={game.file.sky} facing={game.file.facing} onHandle={setSunHeld} onSky={(sky) => { setTried(null); change(changeFile(texts, (f) => { f.sky = sky; }, game.level)); }} onTry={(sky) => setTried(sky && changeFile(texts, (f) => { f.sky = sky; }, game.level))} />} lens={texts && <LensPanel game={game} looks={play.looks} now={play.views[viewOf(game.file).id]} onHandle={setLensHeld} onLens={(lens) => { setTried(null); change(withLens(texts, lens, game.level)); }} onTry={(lens) => setTried(lens === null ? null : withLens(texts, lens, game.level))} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>

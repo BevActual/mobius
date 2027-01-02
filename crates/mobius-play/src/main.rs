@@ -22,6 +22,7 @@ mod drive;
 mod feel;
 mod flat;
 mod input;
+mod lens;
 mod limp;
 mod live;
 mod grips;
@@ -176,6 +177,7 @@ fn start(asked: Asked) -> Result<(), String> {
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
     app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
+    app.add_plugins(lens::plugin);
     app.run();
     Ok(())
 }
