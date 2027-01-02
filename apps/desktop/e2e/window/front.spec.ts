@@ -119,6 +119,11 @@ test('Escape in the floating Mobius gives the keyboard back to the program it wa
       await expect(box).toBeFocused();
       console.log(`[float] ready ${Date.now() - from} ms after its key (${word})`);
       await expect.poll(async () => (await windowsOnScreen(mobius.app)).float).toEqual({ visible: true, front: true });
+      // The computer's own keys reach it, the first time too, when its page was only now made.
+      type('zq');
+      await expect(box).toHaveValue('zq');
+      type('{BACKSPACE 2}');
+      await expect(box).toHaveValue('');
       type('{ESC}');
       await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
       type(word);
