@@ -16,7 +16,7 @@ use std::f32::consts::TAU;
 pub enum Over { #[default] No, Path, Water }
 /// What a surface is besides its colour, rounded so that things alike share it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, pub grass: bool, /** What lies over the ground besides. */ pub over: Over, /** The picture over it, by its file. */ pub picture: Option<Arc<str>> }
+pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, /** The colour it gives off. */ pub gives: [u8; 3], pub grass: bool, /** What lies over the ground besides. */ pub over: Over, /** The picture over it, by its file. */ pub picture: Option<Arc<str>> }
 
 /// Triangles with their colours, as Bevy draws them: y up.
 #[derive(Default)]
@@ -169,7 +169,7 @@ fn half(from: &[u8], wide: usize, high: usize) -> (Vec<u8>, usize, usize) {
 
 fn finish(o: &Object, grass: bool) -> Finish {
     let m = &o.material;
-    Finish { metal: (m.metal * 10.0).round() as u8, rough: (m.rough * 10.0).round() as u8, emit: (m.emit * 20.0).round() as u16, grass, over: Over::No, picture: m.picture.as_deref().filter(|_| !grass).map(Arc::from) }
+    Finish { metal: (m.metal * 10.0).round() as u8, rough: (m.rough * 10.0).round() as u8, emit: (m.emit * 20.0).round() as u16, gives: if m.emit > 0.0 { colour(&m.colour).to_srgba().to_u8_array_no_alpha() } else { [0; 3] }, grass, over: Over::No, picture: m.picture.as_deref().filter(|_| !grass).map(Arc::from) }
 }
 
 /// Light given off, for a colour with this `emit`, against the brightness the scene is seen at.
@@ -215,15 +215,15 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes:
     for grows in &kind.look.grows { if let Some(on) = kind.look.objects.iter().find(|o| o.name == grows.on) { grow(&play_world::tri::shape(on), ground, grows, &mut green) } }
     if let Some(g) = ground && let Some(top) = kind.look.objects.get(g.top).and(all.get(g.top)) { lie_over(kind, g, top, &mut parts, &mut green); for t in &g.roads { crate::drive::road(t, &mut parts) } drawn.tracks.clone_from(&g.roads) }
     let mut material = |f: &Finish| finishes.0.entry(f.clone()).or_insert_with(|| {
-        let emit = f32::from(f.emit) / 20.0;
+        let emit = f64::from(f.emit) / 20.0;
         if f.over != Over::No {
             let water = f.over == Over::Water;
             return materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: if water { 0.08 } else { 0.95 }, reflectance: if water { 0.6 } else { 0.2 }, alpha_mode: AlphaMode::Blend, depth_bias: if water { 2.0 } else { 1.0 }, ..default() });
         }
         materials.add(StandardMaterial {
             base_color: Color::WHITE, base_color_texture: f.picture.as_ref().and_then(&mut picture), metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
-            // The corners' colours do not reach what is given off, so that is white, and only for things nearly so.
-            emissive: LinearRgba::WHITE * emit, cull_mode: if f.grass { None } else { Some(bevy::render::render_resource::Face::Back) }, double_sided: false, ..default()
+            // The corners' colours do not reach what is given off, so each colour that glows has a finish of its own.
+            emissive: glow(Color::srgb_u8(f.gives[0], f.gives[1], f.gives[2]).to_linear(), emit), cull_mode: if f.grass { None } else { Some(bevy::render::render_resource::Face::Back) }, double_sided: false, ..default()
         })
     }).clone();
     for (f, part) in parts { drawn.parts.push((meshes.add(part.mesh()), material(&f), f.over == Over::No)) }
@@ -304,7 +304,7 @@ const PATH: &str = "#c4ab82";
 const WATER: &str = "#4aa2b6";
 /// What was sown, trodden and filled with water.
 fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Coloured>, green: &mut Green) {
-    let over = |over: Over| Finish { metal: 0, rough: 0, emit: 0, grass: false, over, picture: None };
+    let over = |over: Over| Finish { metal: 0, rough: 0, emit: 0, gives: [0; 3], grass: false, over, picture: None };
     let (path, much) = g.paths(top);
     if !path.sides.is_empty() {
         let c = colour(PATH).to_linear();

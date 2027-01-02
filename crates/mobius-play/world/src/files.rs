@@ -422,6 +422,8 @@ pub fn turned(turn: V3) -> Rotation {
 }
 
 impl Kind {
+    /// Made of shapes of its own, with no model and no drawing in their place.
+    pub fn is_shapes(&self) -> bool { self.look.model.is_none() && self.look.drawn.is_none() && !self.look.objects.is_empty() }
     /// The pictures on it and on what grows on it.
     pub fn pictures(&self) -> impl Iterator<Item = &str> {
         let drawn = self.look.drawn.iter().flat_map(|d| d.moves.values()).map(|s| &*s.picture).chain(self.look.ground.iter().map(|t| &*t.picture));

@@ -60,7 +60,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>().init_resource::<Pictures>();
     app.configure_sets(Update, (Do::Keys, Do::Step, Do::Show).chain());
     app.init_schedule(Renew).add_systems(Startup, |world: &mut World| world.run_schedule(Renew)).add_systems(Renew, kept);
-    app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand.in_set(StandsDrawn)).chain().in_set(Do::Show)));
+    app.add_systems(Update, (steps.in_set(Do::Step), ((dress, dress_you), lamps, stand.in_set(StandsDrawn)).chain().in_set(Do::Show)));
 }
 
 /// Kinds that are as they were keep what was drawn of them, under the numbers they have now.
@@ -147,6 +147,24 @@ fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut
                     }
                 }
             }
+        });
+    }
+}
+
+type Bare = (With<play_world::Player>, Without<Shown>, Without<play_world::drive::Car>);
+/// The one you play, when it is made of shapes as things are, and has no model and no drawing.
+fn dress_you(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), you: Query<(Entity, &Place), Bare>) {
+    for (e, place) in &you {
+        let Some((n, kind)) = playing.0.kind(&playing.0.game.play).map(|k| (k, &playing.0.kinds[k])).filter(|(_, k)| k.is_shapes()) else { continue };
+        let drawn = kinds.all.entry(n).or_insert_with(|| look::draw(kind, None, None, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1)));
+        commands.entity(e).insert((Shown, placed(place, *origin), Visibility::Inherited)).with_children(|on| {
+            on.spawn((crate::model::Squash::default(), Transform::default(), Visibility::Inherited)).with_children(|body| {
+                for (mesh, material, shade) in &drawn.parts {
+                    let mut part = body.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
+                    if !shade { part.insert(NotShadowCaster); }
+                }
+                for bulb in &drawn.bulbs { body.spawn((Mesh3d(bulb.mesh.clone()), MeshMaterial3d(bulb.on.clone()), NotShadowCaster)); }
+            });
         });
     }
 }

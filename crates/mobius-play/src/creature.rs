@@ -61,16 +61,19 @@ fn keep(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, mut meshes: Res
     commands.insert_resource(Kept { font: fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), disc: meshes.add(Circle::new(1.0).mesh().resolution(96)), see });
 }
 
-fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playing: Res<Playing>, mut all: Query<(Entity, &Mind, &Thing, Option<&mut Gait>)>) {
-    for (e, mind, thing, gait) in &mut all {
+type Bobs<'w, 's> = Query<'w, 's, (Entity, Option<(&'static Mind, &'static Thing)>, Option<&'static play_world::Player>, Option<&'static mut Gait>), (Or<(With<Mind>, With<play_world::Player>)>, Without<play_world::drive::Car>)>;
+fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playing: Res<Playing>, figure: Res<play_world::flat::Figure>, mut all: Bobs) {
+    let you = playing.0.kind(&playing.0.game.play);
+    for (e, mind, player, gait) in &mut all {
+        let Some((kind, speed, tall)) = mind.map(|(m, t)| (t.kind, m.speed, m.tall)).or_else(|| { let p = player?; Some((you?, if p.grounded { p.speed.truncate().length() } else { 0.0 }, figure.tall)) }) else { continue };
         let Some(mut g) = gait else { commands.entity(e).insert(Gait::default()); continue };
-        let speed = if building.on { 0.0 } else { mind.speed as f32 };
+        let speed = if building.on { 0.0 } else { speed as f32 };
         // Two steps to about its own height; the quicker it goes the higher it bobs.
-        g.along += speed * time.delta_secs() / (mind.tall as f32 * 0.55).max(0.2) * std::f32::consts::PI;
+        g.along += speed * time.delta_secs() / (tall as f32 * 0.55).max(0.2) * std::f32::consts::PI;
         // One with moves of its own steps by them.
-        let much = if playing.0.kinds[thing.kind].look.model.is_some() { 0.0 } else { (speed / 3.0).clamp(0.0, 1.0) };
+        let much = if !playing.0.kinds[kind].is_shapes() { 0.0 } else { (speed / 3.0).clamp(0.0, 1.0) };
         let ease = 1.0 - (-time.delta_secs() * 12.0).exp();
-        let (up, lean) = (g.along.sin().abs() * 0.10 * much * mind.tall as f32, (g.along).cos() * 0.09 * much);
+        let (up, lean) = (g.along.sin().abs() * 0.10 * much * tall as f32, (g.along).cos() * 0.09 * much);
         g.up += (up - g.up) * ease;
         g.lean += (lean - g.lean) * ease;
     }

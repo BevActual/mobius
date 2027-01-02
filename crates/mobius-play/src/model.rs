@@ -36,7 +36,7 @@ struct Dressed { model: String, body: Entity }
 struct Doing { whose: Entity, now: Option<usize> }
 /// How squashed the one you play is from landing, for a moment.
 #[derive(Component, Default)]
-struct Squash(f32);
+pub struct Squash(f32);
 
 pub fn plugin(app: &mut App) { app.init_resource::<Models>().add_systems(crate::show::Renew, fetch).add_systems(Update, (arrive, act, squash).chain().in_set(Do::Show)); }
 
