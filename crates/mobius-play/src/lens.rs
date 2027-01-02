@@ -47,6 +47,8 @@ pub struct Held(pub bool);
 
 pub fn plugin(app: &mut App) {
     embedded_asset!(app, "film.wgsl");
+    // Bevy's own is refused by browsers, and the game with it: this is the same with that mended.
+    app.world().resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>().insert_asset(std::path::PathBuf::new(), std::path::Path::new("bevy_post_process/motion_blur/motion_blur.wesl"), include_bytes!("smear.wesl").as_slice());
     app.add_plugins(FullscreenMaterialPlugin::<Film>::default()).init_resource::<Held>().add_systems(Update, (fit, focus).chain().in_set(Do::Show).after(crate::camera::follow));
 }
 

@@ -19,8 +19,10 @@ mod build;
 mod camera;
 mod creature;
 mod drive;
+mod face;
 mod feel;
 mod flat;
+mod flesh;
 mod input;
 mod lens;
 mod limp;
@@ -176,7 +178,7 @@ fn start(asked: Asked) -> Result<(), String> {
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") && !asked.full { asked.plain = true }
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
-    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
+    app.add_plugins((flat::plugin, flesh::plugin, face::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
     app.add_plugins(lens::plugin);
     app.run();
     Ok(())
