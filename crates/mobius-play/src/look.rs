@@ -71,13 +71,16 @@ impl Coloured {
 /// A part of a thing that changes when it is lit.
 #[derive(Clone)]
 pub struct Bulb { pub mesh: Handle<Mesh>, pub off: Handle<StandardMaterial>, pub on: Handle<StandardMaterial> }
+/// How far in the triangles of its shape a colour goes, what part of the light it gives back, and how much it gives off.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Hue { pub to: usize, pub back: Vec3, pub gives: Vec3, pub lit: Option<Vec3> }
 /// A kind, ready to draw.
 #[derive(Clone, Default)]
 pub struct Drawn {
     pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>, bool)>,
     pub bulbs: Vec<Bulb>,
     /// Its shape, z up, to find what is under the pointer, and the box round it. What only grows on it is left out.
-    pub shape: std::sync::Arc<Tri>, pub low: Vec3, pub high: Vec3,
+    pub shape: std::sync::Arc<Tri>, pub hues: std::sync::Arc<Vec<Hue>>, pub low: Vec3, pub high: Vec3,
     pub tracks: Vec<play_world::road::Track>,
     /// What grows on it, in pieces, each with what it was made of.
     green: Vec<(Piece, u64, Handle<Mesh>)>,
@@ -210,6 +213,15 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes:
     }
     (drawn.low, drawn.high) = whole.at.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(*p), b.max(*p)));
     if kind.look.drawn.is_some() { drawn.low.y -= 0.05; drawn.high.y += 0.05 }
+    let mut to = 0;
+    drawn.hues = std::sync::Arc::new(held.iter().zip(&all).map(|(o, t)| {
+        to += t.sides.len();
+        let m = &o.material;
+        let real = m.made_of.as_deref().and_then(play_world::surfaces::named);
+        let own = real.map(|s| colour(&s.colour)).or_else(|| (m.picture.is_none() && m.made_of.is_none() && kind.look.model.is_none()).then(|| colour(&m.colour))).map_or(Vec3::splat(0.4), |c| c.to_linear().to_vec3());
+        let tint = m.tint.as_ref().filter(|_| m.made_of.is_some()).map_or(Vec3::ONE, |t| colour(t).to_linear().to_vec3());
+        Hue { to, back: own * tint, gives: glow(colour(&m.colour).to_linear(), m.emit).to_vec3(), lit: o.lit.as_ref().map(|l| glow(colour(&l.colour).to_linear(), l.emit).to_vec3()) }
+    }).collect());
     drawn.shape = std::sync::Arc::new(whole);
     for (o, t) in kind.look.objects.iter().zip(&all) {
         if let Some(lit) = &o.lit {

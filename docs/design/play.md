@@ -137,6 +137,24 @@ sides; read and shared as surfaces are, with its colours painted until it is the
 whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
 has the skies as small pictures, seen in the game while the mouse rests on one, and the sun has a handle on the picture, on a ball round what one looks at.
 
+**It is seen with a camera.** A game's `lens` (`world/src/lens.rs`, `src/lens.rs`) says what is in focus (`you`, a thing, or so many metres off) and how soft the rest is, how bright it comes out in stops, the glow, dark corners and
+grain, how much what moves is smeared, and a film look. The look, corners and grain are one pass over the finished picture (`src/film.wgsl`), so they are there without a graphics card too; the blurs are Bevy's own. How soft far things get is given
+as a part of the picture's height, and how open the lens is follows from it, so that the same number looks the same near and far, in a small window and a large one. While one builds all is sharp, unless the card is open. Its small
+pictures are of the game itself, taken with each look (`Glance`).
+
+**Skies can be made.** A sky's `made` says the time of day, the clouds, the haze and the wind, and the rest follows by rule (`world/src/air.rs`, `src/skymaker.rs`, `skymaker.wgsl`): what the air leaves of the sun's light, the
+sky's blue and its red evenings (Rayleigh, dust and ozone, as in Hillaire 2020), clouds as real bodies the light goes through, the moon and the stars. The graphics card draws it into the same kind of picture a photographed
+sky is, a sixteenth of its dots at a time, over some seconds, so everything that works with those works with it, and a sky that stands still costs nothing once it is drawn. In the wind it goes on being drawn. The sun's
+colour and how strong it is come from the same air, so a low sun is red and a covered one casts no shadow. In the app it is *Make your own sky* in *Light*: one begins from one of eight, sets the time of day, or drags the sun on the
+picture, and changes the clouds. `time` decides how high the sun stands, unless the game's `sun` says a `height`.
+
+**Light bounces.** What the sun, the sky, lamps and glowing things light lights what is round it (`src/bounce.rs`, `bounce.wgsl`), worked out while one plays, so a door that opens lets the day in and nothing
+is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, space is cut into cubes of 25 cm. What stands in each, and its color, comes from the things' shapes; the graphics card then sends 32
+rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs
+nothing, and a slow card is given fewer rays. What it finds is handed to Bevy as an irradiance volume, for which the copy of `bevy_pbr` here has a few lines of our own (`bevy_pbr/OURS.md`). Past its edge, and on a computer without a graphics
+card, the sky lights everything as before. Walls thinner than a cube still hold light back; what is smaller than one, like a table leg, throws no soft shadow of its own. Characters are lit by it and do not
+give light on. `"bounces": false` turns it off, and so does *Light bounces off things* in *Light*. In the dark the eye opens a little, as the camera measures how bright the picture is.
+
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
 ## Bevy, or wgpu directly

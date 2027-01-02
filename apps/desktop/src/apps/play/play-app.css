@@ -328,6 +328,8 @@
 .play-surface-set { display: grid; gap: 10px; }
 .play-surface-set h3 { margin: 4px 0 0; }
 /* The skies a game can have, as small pictures of them. */
+.play-own-sky { display: flex; align-items: center; gap: 4px; }
+.play-own-sky h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .play-skies { display: grid; gap: 8px; }
 .play-skies h3 { margin: 0 0 4px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .play-skies section > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 6px; }
