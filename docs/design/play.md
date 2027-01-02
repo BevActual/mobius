@@ -128,6 +128,10 @@ then; a shared page holds the ones its game uses. A game can have its own in `su
 the direction of the picture at every corner (a tangent), which is what the bumps need. In the app each part shows what it is made of; its gallery shows a surface on the thing itself while the
 mouse rests on it, and nothing is changed until one is pressed.
 
+**Surfaces can be made.** *Make a new one* in the gallery opens 3D's material maker (`PlayMaker.tsx`), and what it makes is a surface of the game's own: `surfaces/<name>/` with its three pictures, 1024 dots wide as those that come with Play,
+and `recipe.json`, which opens it there again. A changed one is a new folder whose recipe says which it `was`, and it takes that one's place wherever it was used: one step to undo, since only texts change. The one before is left out of the
+gallery. Mobius writes only the recipe; the pictures are made when the game is open.
+
 **Skies can be photographed.** A sky's `real` names one of 11 (`crates/mobius-play/skies`, from Poly Haven, CC0), the whole way round. It is what is seen, and what everything is lit by from all
 sides; read and shared as surfaces are, with its colours painted until it is there. Its own sun was taken out of it, and the game's shines in its place with shadows, so the sun can be moved: round, the
 whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
@@ -212,6 +216,9 @@ A game is seen from behind the one you play, from above, from the side, or throu
 - **Trying itself.** `--try` plays a game without a window: it finds the ground, plans the way with jumps, and presses
   the keys a person would. If it wins, the game can be won. If it doesn't, it says where it stopped. This is how Mobius
   will test a game it makes.
+
+**When nobody sees it.** Chromium goes on calling a page visible while Mobius is minimized or in the tray, so the window says so itself (`away` in its state, `window_state` in mobius-shell). The game is then
+told to rest: it falls silent, and its page holds back its frames (`web/play.js`), so it uses no graphics card. What it is told meanwhile gets a few frames each, so a change Mobius makes is still taken.
 
 ## Running it
 

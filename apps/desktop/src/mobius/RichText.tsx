@@ -1,12 +1,13 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { claimKey, parseMarkdown, plainText, type Block, type Inline } from '../common/pages/markdown';
+import { openPage } from '../common/between/web-link';
 import { parseReplyChart } from './reply-chart';
 import { Chart } from '../ui/Chart';
 
-/** Links in a reply open as a browser tab in Mobius, not in another program. */
+/** Links in a reply open in Mobius's Browser, not in another program: in the tab that has the page, at its place, or a new one. */
 function openLink(href: string) {
   if (/^mailto:/i.test(href)) { window.open(href); return; }
-  void window.mobius.browser.open(href);
+  void openPage(href);
 }
 
 /** Which not-sure facts of a reply the person has checked; the reply's Copy waits until they all are. */

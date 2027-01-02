@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { ReviewActions } from '../../review/ReviewBar';
-import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { KEPT_EVENT, fileKept, keepFiles, keptTurns, turnId } from '../../review/ReviewStrip';
 import { highlight, langOf, lineDiff, type DiffRow } from './code-view';
 import { foldRows, lineCounts, turnCodeFiles } from './code-turn-review';
 import type { CodeState } from './useCode';
@@ -76,7 +76,7 @@ export function TurnReview({ code, conversation, files, onOpen, onClose }: { cod
     // What could not go back is still here to decide on.
     if (gone) onClose();
   };
-  const keepAll = () => { if (files.id) keepTurn(files.id, 'code'); onClose(); };
+  const keepAll = () => { if (files.id) keepFiles(files.id, files.paths.map(full)); onClose(); };
   const toggle = (path: string) => setFolded((s) => { const n = new Set(s); if (n.has(path)) n.delete(path); else n.add(path); return n; });
 
   return (

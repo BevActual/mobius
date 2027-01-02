@@ -4,12 +4,14 @@
  * scripts/people/body.py keeps them. In a scene's file a person is those numbers on its character; its parts are
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
+import { pulled, type Pull } from './scene-pull';
 import { MOST_FACES, bodyPicture, faceOn, facePictures, pictureMade, strandsOn, type Real } from './scene-face';
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
 import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
 import type { Joint, Joints } from './scene-character';
 import type { Material, SceneObject, Vec3 } from './scene-format';
+import { MADE } from './scene-made';
 import { fromRust } from './scene-solids';
 
 export type Tone = 'light' | 'tan' | 'dark';
@@ -145,7 +147,7 @@ function here(p: Person): boolean {
 
 /** A picture of ours a material shows, a person's ('people:…') or a place's ground, by its address; null when it is not one. */
 const fileOf = (name: string) => urls()[`../../assets/people/${name}.webp`];
-export const ourPicture = (ref: string): string | Promise<string> | null => (ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '') : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
+export const ourPicture = (ref: string, fine = false): string | Promise<string> | null => (MADE.test(ref) ? import('./scene-make').then((m) => m.madePicture(ref, fine ? m.FINE_ACROSS : m.ACROSS)) : ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '') : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
 
 /** The same as a PNG, for files other apps read. */
 export async function asPng(url: string): Promise<{ dataUrl: string }> {
@@ -176,7 +178,7 @@ export function sharesOf(p: Person, taller = 0): Map<string, number> {
   return out;
 }
 
-export interface Shaped { mesh: NonNullable<SceneObject['mesh']>; bones: Uint8Array; holds: Float32Array }
+export interface Shaped { mesh: NonNullable<SceneObject['mesh']>; bones: Uint8Array; holds: Float32Array; /** The corner of its file each of its corners is. */ from: Uint32Array }
 export interface Bone { name: string; on: number; from: Vec3; to: Vec3 }
 export interface Body { bones: Bone[]; joints: Joints; parts: Map<string, Shaped> }
 const BODY_JOINTS: Record<Joint, [bone: string, end: 'from' | 'to']> = {
@@ -246,9 +248,9 @@ export function bodyFor(p: Person): Body | null {
     // Only the corners that are drawn.
     const go = new Map<number, number>(), indices: number[] = [];
     for (const i of s.tri) { let n = go.get(i); if (n === undefined) { n = go.size; go.set(i, n); } indices.push(n); }
-    const N = go.size, positions = new Array<number>(N * 3), uvs = new Array<number>(N * 2), round = new Array<number>(N), b = new Uint8Array(N * 4), h = new Float32Array(N * 4), first = new Map<number, number>();
+    const N = go.size, from = new Uint32Array(N), positions = new Array<number>(N * 3), uvs = new Array<number>(N * 2), round = new Array<number>(N), b = new Uint8Array(N * 4), h = new Float32Array(N * 4), first = new Map<number, number>();
     for (const [i, n] of go) {
-      const c = s.of[i]!;
+      const c = s.of[i]!; from[n] = c;
       if (!first.has(c)) first.set(c, n);
       round[n] = first.get(c)!;
       for (let k = 0; k < 3; k++) positions[n * 3 + k] = s.at[c * 3 + k]! - (k === 2 ? floor : 0);
@@ -258,7 +260,7 @@ export function bodyFor(p: Person): Body | null {
       for (let k = 0; k < 4; k++) { b[n * 4 + k] = s.bone[c * 4 + k]!; h[n * 4 + k] = s.hold[c * 4 + k]! / (sum || 1); }
     }
     const masked = bald && s.name === hairy ? Array.from(go.keys(), (i) => bald[s.of[i]!]!) : null;
-    return [s.name, { mesh: { positions, indices, uvs, round, ...(masked ? { masked } : {}) }, bones: b, holds: h }];
+    return [s.name, { mesh: { positions, indices, uvs, round, ...(masked ? { masked } : {}) }, bones: b, holds: h, from }];
   }));
   const named = new Map(bones.map((b) => [b.name, b]));
   const body: Body = { bones, parts, joints: Object.fromEntries(Object.entries(BODY_JOINTS).map(([k, [bone, end]]) => [k, named.get(bone)![end]])) as unknown as Joints };
@@ -416,7 +418,7 @@ export function writePerson(things: readonly SceneObject[]): Record<string, unkn
   const now: Person = { ...rest, ...(hair && style ? { hair: grown(p) ? hair : { style: hair.style, colour: colour(hair.style) ?? hair.colour } } : {}), wear: wear.filter((w) => by.has(w.what)).map((w) => { const c = colour(w.what); return { what: w.what, ...(c && c !== asMade(w.what) ? { colour: c } : {}) }; }) };
   for (const [part, o] of by) {
     const is = o.material, was = lookOfPart(now, part);
-    if (is && [...new Set([...Object.keys(is), ...Object.keys(was)])].some((k) => is[k as keyof Material] !== was[k as keyof Material])) { const { texture: _texture, cut: _cut, bumps: _bumps, shine: _shine, strands: _strands, ...own } = is; looks[part] = own; }
+    if (is && [...new Set([...Object.keys(is), ...Object.keys(was)])].some((k) => is[k as keyof Material] !== was[k as keyof Material])) { const { texture: _texture, cut: _cut, bumps: _bumps, shine: _shine, strands: _strands, ...own } = is; looks[part] = own.made ? { made: own.made } : own; }
   }
   const still = (v: Vec3, or: number) => v.every((x) => x === or), scale = tidy(body.scale), turn = tidy(body.turn);
   return { person: now, at: tidy(body.at), ...(still(turn, 0) ? {} : { turn }), ...(still(scale, 1) ? {} : { scale }), ...(body.hidden ? { hidden: true } : {}), ...(Object.keys(looks).length ? { looks } : {}) };
@@ -444,4 +446,48 @@ export async function peopleIn(text: string): Promise<void> {
   let raw: { characters?: unknown } | null;
   try { raw = JSON.parse(text) as { characters?: unknown } | null; } catch { return; }
   await peopleReady((Array.isArray(raw?.characters) ? raw.characters as ({ person?: unknown } | null)[] : []).flatMap((c) => readPerson(c?.person) ?? [])).catch(() => undefined);
+}
+
+// ---- Pulled at by hand ----
+/** How much of the person each shape moves: the squares of how far it moves every corner, added up. */
+const wholes = new Map<string, number>();
+const sliceAt = (name: string, corners: readonly (readonly [number, number])[]): [number, number, number] | null => {
+  for (const file of ['body', 'shapes']) {
+    const f = files.get(file), most = (f?.head.shapes as Record<string, number> | undefined)?.[name]; if (!f || most === undefined) continue;
+    const I = f.get(`${name}.i`), D = f.get(`${name}.d`), k = most / 32767, out: [number, number, number] = [0, 0, 0];
+    if (!wholes.has(name)) { let t = 0; for (let n = 0; n < D.length; n++) t += (D[n]! * k) ** 2; wholes.set(name, t); }
+    for (const [c, share] of corners) { let lo = 0, hi = I.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (I[m]! === c) { for (let a = 0; a < 3; a++) out[a]! += D[m * 3 + a]! * k * share; break; } if (I[m]! < c) lo = m + 1; else hi = m - 1; } }
+    return out;
+  }
+  return null;
+};
+/** What every slider does to one corner of a part as it is drawn (scene-pull.ts). `apart`: each side by itself. */
+export function pullsAt(p: Person, part: string, corner: number, apart = false): Pull[] {
+  const drawn = bodyFor(p)?.parts.get(part); if (!drawn) return [];
+  const life = files.get('face'), ofFace = !!p.real && ['face', 'eyes', 'mouth', 'brows', 'lashes'].includes(part); let c = drawn.from[corner]!, corners: [number, number][];
+  if (part === 'body') corners = [[c, 1]];
+  else {
+    if (ofFace && (part === 'brows' || part === 'lashes')) { const s = life!.head.strands as { rows: number; brows: number }; c = life!.get('strand.ref')[((part === 'brows' ? 0 : s.brows) + Math.floor(c / (s.rows * 2))) * 3]!; }
+    const g = ofFace ? life! : files.get(part)!, ref = g.get('ref'), share = g.get('part'), held = ofFace ? ref.length / (life!.get('at').length / 3) : 3;
+    corners = Array.from({ length: held }, (_, k) => [ref[c * held + k]!, share[c * held + k]!]);
+  }
+  return [...SHAPINGS].flatMap(([k, s]): Pull[] => {
+    const sides = s.sides ? ['l', 'r'] : [''], give = (key: string, of: string[]): Pull[] => {
+      const add = (way: '+' | '-') => of.reduce<[number, number, number] | null>((t, side) => { const d = sliceAt(`${k}${way}${side}`, corners); return d ? [(t?.[0] ?? 0) + d[0], (t?.[1] ?? 0) + d[1], (t?.[2] ?? 0) + d[2]] : t; }, null);
+      const plus = add('+'), minus = s.up ? null : add('-'); if (!plus || Math.hypot(...plus) + Math.hypot(...(minus ?? [0, 0, 0])) < 2e-4) return [];
+      return [{ key, on: s.on, plus, minus, whole: Math.max(1e-7, of.reduce((t, side) => t + (wholes.get(`${k}+${side}`) ?? 0) + (wholes.get(`${k}-${side}`) ?? 0), 0)) }];
+    };
+    return s.sides && apart ? sides.flatMap((side) => give(`${k}:${side}`, [side])) : give(k, sides);
+  });
+}
+/** The person with one spot pulled `by` metres. */
+export function pulledPerson(p: Person, pulls: readonly Pull[], by: Vec3): Person {
+  const was = Object.fromEntries(pulls.map((x) => { const all = p[x.on] ?? {}, k = x.key.replace(/:[lr]$/, ''); return [x.key, all[x.key] ?? all[k] ?? all[`${k}:l`] ?? 0]; })), to = pulled(pulls, was, by), next: Person = { ...p };
+  for (const on of ['build', 'face'] as const) {
+    const mine = pulls.filter((x) => x.on === on && Math.abs(to[x.key]! - was[x.key]!) > 0.002); if (!mine.length) continue;
+    const all: Record<string, number> = { ...p[on] };
+    for (const x of mine) { if (!x.key.includes(':')) { delete all[`${x.key}:l`]; delete all[`${x.key}:r`]; } if (to[x.key] || x.key.includes(':')) all[x.key] = to[x.key]!; else delete all[x.key]; }
+    next[on] = all;
+  }
+  return next;
 }

@@ -3,8 +3,8 @@ import { useIn } from '../../common/between/handing';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { onCommand, sendCommand } from '../../common/basics/commands';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
-import { TURN_SHOWN_EVENT, turnShown } from '../../review/shown-turn';
+import { KEPT_EVENT, fileKept, turnId } from '../../review/ReviewStrip';
+import { TURN_SHOWN_EVENT, keepShown } from '../../review/shown-turn';
 import { isNotesFailure, type DbCell, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoicesDialog } from './DbChoices';
 import { LinkDialog, linkId } from './DbLinks';
@@ -286,18 +286,17 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
       if (!review) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      if (live) setKept(id !== null && keptTurns('database').includes(id));
+      if (live) setKept(id !== null && name !== null && fileKept(id, databaseFile(name, list)));
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
     // The next turn's changes, with this one's still in front.
     window.addEventListener(TURN_SHOWN_EVENT, check);
     return () => { live = false; window.removeEventListener(KEPT_EVENT, check); window.removeEventListener(TURN_SHOWN_EVENT, check); };
-  }, [review?.conversation, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [review?.conversation, name, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = async () => {
     if (!review) return;
-    const id = await turnShown(review.conversation, 'database');
-    if (id) keepTurn(id, 'database');
+    if (name) await keepShown(review.conversation, databaseFile(name, list), (f) => f.startsWith('databases/') && databaseOfFile(f.slice('databases/'.length)) === name);
     setKept(true);
   };
   const discard = async () => {

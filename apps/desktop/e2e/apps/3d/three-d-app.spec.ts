@@ -1339,6 +1339,125 @@ test('a person: any age and build, dressed, moving with every finger, and only a
   await expect.poll(() => people().map((c) => c.name)).toEqual(['Person']);
 });
 
+test('a material made by rule: picked, changed, moss laid on it, eight more like it, and kept in the scene as its recipe', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Make a material…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' });
+  await expect(maker.getByRole('heading', { name: 'What would you like to make?' })).toBeVisible();
+  await shot('54-maker-start.png');
+  await maker.getByRole('button', { name: 'Brick', exact: true }).click();
+  await maker.getByRole('slider', { name: 'Worn' }).focus();
+  await shell().keyboard.press('End');
+  await maker.getByRole('button', { name: 'Put something on it' }).click();
+  await shell().getByRole('menuitem', { name: 'Moss' }).click();
+  await expect(maker.getByRole('button', { name: /^Moss/ })).toHaveAttribute('aria-pressed', 'true');
+  await shot('55-maker.png');
+  // Taken back and done again.
+  await maker.getByRole('button', { name: 'Undo' }).click();
+  await expect(maker.getByRole('button', { name: /^Moss/ })).toHaveCount(0);
+  await maker.getByRole('button', { name: 'Redo' }).click();
+  await expect(maker.getByRole('button', { name: /^Moss/ })).toHaveCount(1);
+  await maker.getByRole('button', { name: 'Show eight' }).click();
+  await expect(maker.getByRole('button', { name: /^Number/ })).toHaveCount(8);
+  await expect(maker.getByRole('button', { name: 'Keep' })).toBeDisabled();
+  await maker.getByRole('button', { name: 'Number 3' }).click();
+  await maker.getByRole('button', { name: 'Keep' }).click();
+  await maker.getByRole('radio', { name: 'Cube' }).click();
+  await maker.getByRole('button', { name: 'Use it' }).click();
+  await expect(maker).toHaveCount(0);
+  const made = () => (saved().objects[0]!.material as unknown as { made?: { rule: string; seed: number; over: { kind: string }[] }; texture?: string }) ?? {};
+  await expect.poll(() => made().made?.rule).toBe('brick');
+  expect(made().made!.over.map((o) => o.kind)).toEqual(['moss']);
+  expect(made().made!.seed).not.toBe(1);
+  // What it comes to is worked out, never kept.
+  expect(made().texture).toBeUndefined();
+  await expect(inspector().getByRole('button', { name: 'Change it…' })).toBeVisible();
+  await shot('56-made-cube.png');
+});
+
+test('the person maker: a nose pulled on the picture, taken back, a mix of three faces, and a wider hip', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  const who = () => (people()[0] as unknown as { person?: { build?: Record<string, number>; face?: Record<string, number>; real?: { faces: { face: number; share: number }[] } } } | undefined)?.person;
+  await expect.poll(() => who()?.real?.faces.length).toBe(1);
+  await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
+  await expect(maker.getByRole('radio', { name: 'Face' })).toHaveAttribute('aria-checked', 'true');
+  const box = (await stage.boundingBox())!, pull = async (x: number, y: number, dx: number, dy: number) => { await shell().mouse.move(x, y); await shell().mouse.down(); await shell().mouse.move(x + dx, y + dy, { steps: 4 }); await shell().waitForTimeout(200); await shell().mouse.up(); };
+  await shell().mouse.move(box.x + box.width / 2 + 2, box.y + box.height * 0.53);
+  await expect(maker.locator('.person-spot')).toBeVisible();
+  await shot('59-person-maker.png');
+  await pull(box.x + box.width / 2 + 2, box.y + box.height * 0.53, 0, 45);
+  await expect(maker.getByRole('radio', { name: 'Nose' })).toHaveAttribute('data-touched', 'true');
+  await shot('60-person-nose.png');
+  await shell().keyboard.press('Control+z');
+  await expect(maker.getByRole('radio', { name: 'Nose' })).not.toHaveAttribute('data-touched', 'true');
+  await shell().keyboard.press('Control+y');
+  await maker.getByRole('button', { name: /^Between the faces/ }).focus();
+  for (let i = 0; i < 6; i++) await shell().keyboard.press('ArrowDown');
+  await maker.getByRole('radio', { name: 'Body', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Waist and hips' }).click();
+  await maker.getByRole('slider', { name: 'Hips' }).focus();
+  await shell().keyboard.press('End');
+  await shot('61-person-body.png');
+  await maker.getByRole('button', { name: 'Done' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect.poll(() => who()?.build?.hips).toBe(1);
+  expect(who()!.real!.faces.length).toBe(3);
+  expect(Object.keys(who()!.face ?? {}).length).toBeGreaterThan(0);
+});
+
+test('a material as nodes: opened from its sliders, a pattern wired in by hand, a wire cut, taken back, and used', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Make a material…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' }), node = (name: string) => maker.getByRole('group', { name, exact: true });
+  await maker.getByRole('button', { name: 'Mossy rock', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Nodes' }).click();
+  await expect(node('Rock')).toBeVisible();
+  await expect(node('Moss')).toBeVisible();
+  await expect(maker.locator('path.ui-cable')).toHaveCount(2);
+  await shot('57-nodes.png');
+  // How much moss there is, by a pattern: let a wire go over nothing, and pick what it comes from.
+  const port = (await maker.getByRole('button', { name: 'Moss How much input' }).boundingBox())!;
+  await shell().mouse.move(port.x + 5, port.y + port.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(port.x - 120, port.y + 190, { steps: 6 });
+  await shell().mouse.up();
+  const add = shell().getByRole('dialog', { name: 'Add a node' });
+  await add.getByRole('combobox', { name: 'Find a node' }).fill('cel');
+  await expect(add.getByRole('option')).toHaveText(['Cells']);
+  await shell().keyboard.press('Enter');
+  await expect(node('Cells')).toBeVisible();
+  await expect(maker.locator('path.ui-cable')).toHaveCount(3);
+  await maker.getByRole('slider', { name: 'Size' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect(maker.getByRole('radio', { name: 'Sliders' })).toBeDisabled();
+  await shot('58-nodes-wired.png');
+  // A wire cut from the card of the node it comes into, and taken back.
+  await node('Moss').getByText('Moss', { exact: true }).click();
+  await maker.getByRole('region', { name: 'Moss' }).getByRole('button', { name: 'Cut' }).last().click();
+  await expect(maker.locator('path.ui-cable')).toHaveCount(2);
+  await shell().keyboard.press('Control+z');
+  await expect(maker.locator('path.ui-cable')).toHaveCount(3);
+  // One taken away from between two lets them meet.
+  await node('Moss').focus();
+  await shell().keyboard.press('Delete');
+  await expect(node('Moss')).toHaveCount(0);
+  await expect(maker.locator('path.ui-cable')).toHaveCount(1);
+  await shell().keyboard.press('Control+z');
+  await maker.getByRole('textbox', { name: 'Name' }).fill('Old quarry');
+  await shell().keyboard.press('Enter');
+  await maker.getByRole('button', { name: 'Use it' }).click();
+  await expect(maker).toHaveCount(0);
+  const made = () => (saved().objects[0]!.material as unknown as { made?: { name?: string; nodes?: { kind: string; wires: Record<string, string[]> }[] } })?.made;
+  await expect.poll(() => made()?.name).toBe('Old quarry');
+  expect(made()!.nodes!.map((n) => n.kind)).toEqual(['rock', 'moss', 'material', 'cells']);
+  expect(Object.keys(made()!.nodes![1]!.wires).sort()).toEqual(['a', 'much']);
+});
+
 test('a person made by hand: any part of the body, one arm alone, a face to start from, and a mix of two', async () => {
   await start();
   await tool('Add').click();

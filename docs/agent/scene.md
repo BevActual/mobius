@@ -50,6 +50,31 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   rust. `size` is one of it in real metres (a brick 0.22, a board 0.14, a tile 0.15, a thread 0.004), `depth` 0 to 1 how
   deep it is felt, `along` the object's axis its grain runs. Set `metal` and `rough` too: polished marble 0.12, brick 0.85,
   brushed metal `metal` 1 and 0.32. Prefer a surface to a plain color for floors, walls, furniture and cloth.
+- **made** on a material is a lifelike one made by rule, with bumps and shine, at its real size; the whole material is then
+  `"material": {"made": {"from": "Mossy rock", "seed": 12}}`. Use it where things are looked at closely: walls, ground,
+  rocks, boards, cloth. `from` is a start: `Brick`, `Rock`, `Mossy rock`, `Layered rock`, `Gravel`, `Soil`, `Old boards`,
+  `Pine floor`, `Plaster`, `Rust`, `Chipped paint`, `Steel`, `Denim`, `Knitted wool`, `Linen`, `Fallen leaves`, `Dry mud`,
+  `Puddles`. Then only what differs: `metres` (it repeats after so many), `felt` (1; how strong its bumps are), `colours`
+  (four), `values` by name, each 0 to 1 unless in metres:
+  ground: `stones` (to 2), `largest stone` (m), `sharp`, `dry cracks`, `crumbs`, `uneven`; colors deep soil, top soil, stones, other stones.
+  rock: `broken`, `size of the pieces` (m), `layers`, `cracks`, `rough`; rock, lighter, edges, veins.
+  wood: `board width` (m), `rings` (m), `knots`, `weathered`, `gaps` (m), `boards differ`, `grain felt`, `polish`; wood, grain, other boards, weathered.
+  brick: `joints` (m), `joints set back` (m), `worn`, `bricks differ`, `rough`, `burnt`, `mortar smeared`; brick, other bricks, burnt, mortar.
+  plaster: `trowel marks`, `size of the strokes` (m), `grain`, `cracks`, `fallen off`, `stains`, `uneven`; plaster, other plaster, stains, underneath.
+  metal: `painted` (0 or 1), `chipped`, `rust`, `scratches`, `dents`, `brushed`, `polish`; metal, paint, dark rust, bright rust.
+  cloth: `thread` (m), `weave` (0 plain, 1 twill, 2 basket, 3 knitted), `loose`, `fuzz`, `wrinkles`, `threads differ`, `worn`; threads up, threads across, worn, unused.
+  `over` is what lies on it, lowest first: `[{"kind": "moss", "much": 0.4, "size": 0.4, "deep": 0.03, "colour": "#5c6128"}]`,
+  kinds `dirt`, `moss`, `wet` (water), `edges` (worn), `snow`, `leaves`. The person can change all of it in the material maker.
+  For what no start comes near, give `nodes` too, wired by you (`from` stays, as what it began as): each `{"id": "a", "kind":
+  "clouds", "x": 0, "y": 0, "values": {"Size": 0.3}, "colours": [], "wires": {"<input>": ["<node id>", "<its output>"]}}`, and one
+  of kind `material` at the end (inputs `all`, `colour`, `height`, `rough`, `metal`; value `How high` in m). Kinds, outputs after the arrow:
+  patterns `clouds` (Size, Detail, Ridges, Stretched) → v; `cells` (Size, Uneven) → edge, middle, own; `bricks` (Long, Tall, Joint,
+  Shifted, Rounded) → body, own, along; `stones` (Size, How many, Sharp) → height, own; `stripes` (Width, Soft, Run 0 to 2) → v, own;
+  `marks` (Length, Thick, How many, Every way) → v. Changes: `math` (a, b; Do 0 add, 1 take away, 2 times, 3 larger, 4 smaller) → v;
+  `levels` (a; Darkest at, Lightest at) → v; `bend` (a, by; How far) → v; `soften` (a; How wide) → v; `hollows` (a; How wide, Strong) → low, high.
+  Colors: `ramp` (a; First ends, Last begins; four colors by value) → v; `mix` (a, b, much; Do 0 mix, 1 times, 2 lighten) → v; `shift` (a; Lighter,
+  Stronger, Warmer) → v. Materials, → all, colour, height, rough, metal: the seven rules above; the six layers (a, much); `blend` (a, b, much);
+  `join` (colour, height, rough, metal; How high) → all. Space them 240 apart in x, in the order they are wired.
 - **soft** 0 to 1 on a material lets light into it: skin 0.2, wax 0.6, marble 0.3, milk 0.8. **relief** 0 to 1 raises the
   bright parts of its picture.
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.

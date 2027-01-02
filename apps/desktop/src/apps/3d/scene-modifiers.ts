@@ -10,6 +10,7 @@ import { facesOf, visibleEdges, weld, type MeshData } from './scene-edit';
 import { bevelAt, sharpEdges, withoutSlivers } from './scene-bevel';
 import { bend, bumps, even, fewer, rounded, smoothed, taper, twist, wire } from './scene-reshape';
 import { combine, whileMaking } from './scene-solids';
+import { laid } from './scene-lay';
 
 /** Faces of any number of corners, counter-clockwise from outside: what subdivision works on. */
 export interface PolyMesh { positions: number[]; faces: number[][] }
@@ -328,6 +329,10 @@ export function creased(m: MeshData, angle: number): Geometry {
 
 /** What the window draws and glTF takes: the object's shape with its modifiers. */
 export function shapeOf(o: SceneObject): Geometry | null {
+  const g = bareShapeOf(o);
+  return g && o.material?.made ? laid(g, o, o.material.made.metres) : g;
+}
+function bareShapeOf(o: SceneObject): Geometry | null {
   if (!activeModifiers(o).length && o.kind !== 'text') return geometryOf(o);
   const { made: g, waiting } = whileMaking(() => (activeModifiers(o).length ? drawn(o, modifiedMesh(o)) : geometryOf(o)));
   // While a join, a cut or letters are worked out, the shape stays as it was last seen.

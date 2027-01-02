@@ -342,7 +342,7 @@ function referencesView(book: CiteBook) {
     // The list is not text to edit, so its links open with a plain press, in the Browser.
     lines.addEventListener('click', (e) => {
       const href = (e.target as HTMLElement).closest('a')?.getAttribute('href');
-      if (href) { e.preventDefault(); e.stopPropagation(); openWebLink(href, true); }
+      if (href) { e.preventDefault(); e.stopPropagation(); openWebLink(href); }
     });
     return {
       dom,

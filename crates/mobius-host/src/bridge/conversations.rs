@@ -569,6 +569,9 @@ impl Bridge {
             if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&prefs), Duration::from_secs(5)) {
                 eprintln!("[mobius] what Mobius may do in each app could not be set: {e:?}");
             }
+            if let Some(site) = self.pages.site() {
+                tell_own_site(&self.core, &site);
+            }
             for project in self.projects.list() {
                 self.push_project_rules(&project);
             }

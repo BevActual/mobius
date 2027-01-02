@@ -479,6 +479,26 @@ fn a_page_on_this_computer_is_refused_before_anyone_is_asked_unless_it_is_allowe
 }
 
 #[test]
+fn using_a_page_on_this_computer_is_refused_before_anyone_is_asked_but_for_the_persons_own_site() {
+    let mut f = fixture();
+    for name in ["browser.act", "browser.commit"] {
+        f.core.register_external_tool(ToolSpec::new(name, "Use a page", name).unwrap().with_resource_arg("site").with_origin_resource()).unwrap();
+    }
+    f.core.set_web_only(true);
+    f.core.set_own_site("http://127.0.0.1:5000").unwrap();
+    for name in ["browser.act", "browser.commit"] {
+        for site in ["http://127.0.0.1:8098", "http://localhost:5000", "http://192.168.1.1"] {
+            assert!(matches!(f.core.invoke(&agent(), name, &json!({ "site": site })).unwrap(), InvokeOutcome::Denied { reason } if reason.contains("local network")), "{name} {site}");
+        }
+        for site in ["http://127.0.0.1:5000", "https://example.com"] {
+            assert!(matches!(f.core.invoke(&agent(), name, &json!({ "site": site })).unwrap(), InvokeOutcome::NeedsApproval { .. }), "{name} {site}");
+        }
+    }
+    f.core.set_web_only(false);
+    assert!(matches!(f.core.invoke(&agent(), "browser.act", &json!({ "site": "http://127.0.0.1:8098" })).unwrap(), InvokeOutcome::NeedsApproval { .. }));
+}
+
+#[test]
 fn an_origin_scoped_tool_rejects_addresses_that_are_not_plain_web_origins() {
     let mut f = fixture();
     let spec = ToolSpec::new("browser.open", "Open a page", "browser.navigate").unwrap().with_resource_arg("url").with_origin_resource();

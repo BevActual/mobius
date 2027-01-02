@@ -72,6 +72,7 @@ impl Kept {
                 ["models", file] => file.ends_with(".glb") && plain(file),
                 ["scripts", file] => file.ends_with(".js") && plain(file),
                 ["pictures", file] => [".png", ".jpg"].iter().any(|e| file.ends_with(e)) && plain(file),
+                ["surfaces", id, "recipe.json"] => plain(id),
                 ["surfaces", id, file] => plain(id) && file.rsplit_once('.').is_some_and(|(f, end)| play_world::surfaces::PICTURES.contains(&f) && ["png", "jpg"].contains(&end)),
                 ["levels", level, "level.json" | "flat.json"] => plain(level),
                 ["levels", level, "squares", file] => plain(level) && file.ends_with(".json") && plain(file),
@@ -82,7 +83,7 @@ impl Kept {
         for (name, text) in files {
             let to = self.beside.0.join(name);
             match text.as_str() {
-                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") || name.starts_with("surfaces/") => {
+                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") || name.starts_with("surfaces/") && !name.ends_with(".json") => {
                     let bytes = base64::engine::general_purpose::STANDARD.decode(model).map_err(|_| format!("{name} did not come whole."))?;
                     mobius_save::whole(&to, bytes).map_err(|e| e.to_string())?;
                 }
@@ -192,7 +193,7 @@ pub fn page(engine: &Path, game: &Kept) -> Result<String, String> {
     let mut files: Map<String, Value> = game.bytes().into_iter().map(|(n, b)| (n, json!(base.encode(b)))).collect();
     // What things are made of goes with it, where the game does not hold it itself.
     for id in pack.surfaces() { for picture in play_world::surfaces::PICTURES {
-        if play_world::surfaces::own(game, id, "colour").is_some() { continue }
+        if play_world::surfaces::held(game, id) { continue }
         let file = format!("surfaces/{id}/{picture}.jpg");
         files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
     } }
@@ -323,7 +324,7 @@ mod tests {
             std::fs::write(to, "a wall").unwrap();
         }
         let wall = json!("{\"version\":1,\"name\":\"Wall\",\"look\":{\"objects\":[{\"kind\":\"cube\",\"material\":{\"made_of\":\"old-brick\"}}]}}");
-        game.put(&Map::from_iter([("kinds/wall.json".to_owned(), wall), ("surfaces/mine/colour.png".to_owned(), json!("AAAA"))])).unwrap();
+        game.put(&Map::from_iter([("kinds/wall.json".to_owned(), wall), ("surfaces/mine/colour.png".to_owned(), json!("AAAA")), ("surfaces/mine/recipe.json".to_owned(), json!("{}"))])).unwrap();
         let html = page(dir.path(), &game).unwrap();
         assert!(html.contains("surfaces/old-brick/bumps.jpg") && html.contains("surfaces/mine/colour.png") && !html.contains("surfaces/oak"));
         // And the skies of its levels.
