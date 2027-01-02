@@ -137,6 +137,7 @@
 .mail-field span { width: 60px; color: var(--muted); font-size: var(--fs-sm); }
 .mail-field:focus-within + .mail-who { display: none; }
 .mail-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-1) 0 var(--sp-1) calc(60px + var(--sp-2)); color: var(--muted); font-size: var(--fs-sm); }
+.mail-who .btn { color: var(--ink); height: 26px; min-height: 0; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
 .mail-field input { flex: 1; height: var(--row-list); border: 0; background: transparent; font: inherit; color: inherit; outline: none; box-shadow: none; appearance: none; }
 .mail-field input:focus, .mail-field input:focus-visible { outline: none; box-shadow: none; background: transparent; }
 /* Writing has no boxes: the line under the field in use darkens (data-bare), and in the body the caret says enough. */
