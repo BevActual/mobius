@@ -995,7 +995,7 @@ impl Workspace {
         if *dir { json!({ "path": path, "name": name, "type": "folder", "modified": modified }) } else { json!({ "path": path, "name": name, "type": "file", "bytes": bytes, "modified": modified }) }
     }
 
-    /// The same, a document or a note with its title, which is what its app calls it: many are saved as Untitled.md.
+    /// The same, a document, a note or a deck with its title, which is what its app calls it: many are saved as Untitled.md.
     fn titled_json(&self, found: &(String, bool, u64, u64)) -> Value {
         use std::io::Read;
         let mut item = Self::walked_json(found);
@@ -1007,6 +1007,13 @@ impl Workspace {
                 if !title.is_empty() {
                     item["title"] = json!(title);
                 }
+            }
+        }
+        // A deck nobody has named yet goes by what its first slide says.
+        if path.starts_with("slides/") && let Some(stem) = path.rsplit('/').next().and_then(|n| n.strip_suffix(".md")) && crate::notes::deck_unnamed(stem) && let Ok(file) = self.inside(path) {
+            let mut start = Vec::new();
+            if fs::File::open(file).and_then(|f| f.take(4096).read_to_end(&mut start)).is_ok() {
+                item["title"] = json!(crate::notes::deck_title(&String::from_utf8_lossy(&start), stem));
             }
         }
         // A person's card is saved under an id: it goes by their name.

@@ -68,6 +68,7 @@ function saidOf(parcels: readonly Parcel[], form: HandForm): Omit<Handed, 'files
     lines: form === 'lines' ? parcels.flatMap((p) => p.lines ?? []) : [],
     words: form === 'words' ? parcels.map((p) => p.words!.trim()).join('\n\n') : '',
     title: parcels[0]!.from.title || NAMELESS[form],
+    ...(form === 'picture' && parcels.every((p) => p.chart) ? { charts: parcels.map((p) => p.chart!) } : {}),
     from: parcels[0]!.from,
   };
 }

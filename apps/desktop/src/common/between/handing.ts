@@ -19,6 +19,8 @@ export interface Parcel {
   lines?: readonly string[];
   /** Rows and columns, read only once they are wanted: cells picked in a sheet, a table of a database. */
   table?: () => Promise<HandTable>;
+  /** The numbers behind its picture: an app with charts of its own draws them itself, so they can still be changed there. */
+  chart?: HandChart;
   /** Formatted words in Markdown, with their headings, lists and tables: an answer from Mobius. */
   words?: string;
   /** A film with its sound, or a sound alone, as a file others play. */
@@ -27,6 +29,8 @@ export interface Parcel {
   /** A shape in 3D as one .glb file: in metres, with y up, as every 3D app reads it. */
   shape?: Make;
 }
+/** A chart's numbers, a value (or a gap) in each series for each label. */
+export interface HandChart { type: 'column' | 'line'; /** What it shows, in a few words. */ title: string; labels: readonly string[]; series: readonly { name: string; values: readonly (number | null)[] }[] }
 /** What takes a while to make: it says how far it is (0 to 1), and can be stopped. */
 export interface Making { progress: (u: number) => void; signal: AbortSignal }
 export type Make = (how: Making) => Promise<File>;
@@ -64,7 +68,7 @@ export function underTitle(words: string, title: string): string {
 }
 
 /** What an app is given: files, lines or words (Markdown), with the name of what they are from. Tables come as `words` too, for a page. */
-export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[]; from?: Parcel['from'] }
+export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[]; /** The numbers of each picture, when all of them are charts. */ charts?: readonly HandChart[]; from?: Parcel['from'] }
 
 /** What an app can be given, from its card. */
 export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
