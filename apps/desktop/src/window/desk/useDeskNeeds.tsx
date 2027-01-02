@@ -31,6 +31,7 @@ import type { MenuEntry } from '../../ui';
 import { splitAway, useAway } from './away';
 import { useReplyTo } from './reply-to';
 import { fileInSpace } from '../work-tabs';
+import { askToLook } from '../../common/work/look';
 import type { DeskWindow } from './DeskLayer';
 
 /** One thing that waits for the person: what it is, the one button that answers it, and the rest behind its menu. */
@@ -226,7 +227,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const changedApps = [...toKeep.keys(), ...(space ? [] : [...mobiusChanged].filter((app) => !folderOf(app)))];
   const changedNeed = (app: AppId): Need => {
     const files = toKeep.get(app), target = files && new Set(files.map(keyOfFile)).size === 1 ? changeTarget(files[0]!) : null;
-    const open = () => (target ? openTarget(target) : openApp(app));
+    const open = () => { if (!target) { openApp(app); return; } askToLook(files![0]!); openTarget(target); };
     return { key: `changed:${app}`, app, title: target && target.app !== 'calendar' ? targetLabel(target) : appName(app), line: files ? changesText(files.length) : 'Changed by Mobius while you were away', verb: 'Look', open, act: open, more: [] };
   };
   const runNeed = (run: BackgroundDone): Need => {

@@ -1018,4 +1018,21 @@ test('a long list opens at the change that waits in it, clear of the field, and 
   }
   await expect(keep).toBeAttached();
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(200);
+  // Look on the Desk goes to the change every time; scrolled away after it, the list is left there again.
+  for (let i = 0; i < 2; i++) {
+    await shell().keyboard.press('Alt+Home');
+    const desk = shell().getByRole('region', { name: 'The Desk' });
+    await desk.getByRole('radio', { name: 'Overview', exact: true }).click();
+    await desk.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^Errands: / }).first().click();
+    await expect(added).toBeInViewport({ ratio: 1 });
+    await scroller.hover();
+    await shell().mouse.wheel(0, -5000);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+  }
+  await lists().getByRole('button', { name: /^Today/ }).click();
+  await expect(page().getByRole('heading', { level: 1 })).toContainText('Today');
+  await lists().getByRole('button', { name: /^Errands/ }).click();
+  await expect(keep).toBeAttached();
+  await shell().waitForTimeout(400);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0);
 });
