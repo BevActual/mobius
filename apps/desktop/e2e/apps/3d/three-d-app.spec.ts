@@ -1376,6 +1376,39 @@ test('a material made by rule: picked, changed, moss laid on it, eight more like
   await shot('56-made-cube.png');
 });
 
+test('the person maker: a nose pulled on the picture, taken back, a mix of three faces, and a wider hip', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  const who = () => (people()[0] as unknown as { person?: { build?: Record<string, number>; face?: Record<string, number>; real?: { faces: { face: number; share: number }[] } } } | undefined)?.person;
+  await expect.poll(() => who()?.real?.faces.length).toBe(1);
+  await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
+  await expect(maker.getByRole('radio', { name: 'Face' })).toHaveAttribute('aria-checked', 'true');
+  const box = (await stage.boundingBox())!, pull = async (x: number, y: number, dx: number, dy: number) => { await shell().mouse.move(x, y); await shell().mouse.down(); await shell().mouse.move(x + dx, y + dy, { steps: 4 }); await shell().waitForTimeout(200); await shell().mouse.up(); };
+  await shell().mouse.move(box.x + box.width / 2 + 2, box.y + box.height * 0.53);
+  await expect(maker.locator('.person-spot')).toBeVisible();
+  await shot('59-person-maker.png');
+  await pull(box.x + box.width / 2 + 2, box.y + box.height * 0.53, 0, 45);
+  await expect(maker.getByRole('radio', { name: 'Nose' })).toHaveAttribute('data-touched', 'true');
+  await shot('60-person-nose.png');
+  await shell().keyboard.press('Control+z');
+  await expect(maker.getByRole('radio', { name: 'Nose' })).not.toHaveAttribute('data-touched', 'true');
+  await shell().keyboard.press('Control+y');
+  await maker.getByRole('button', { name: /^Between the faces/ }).focus();
+  for (let i = 0; i < 6; i++) await shell().keyboard.press('ArrowDown');
+  await maker.getByRole('radio', { name: 'Body', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Waist and hips' }).click();
+  await maker.getByRole('slider', { name: 'Hips' }).focus();
+  await shell().keyboard.press('End');
+  await shot('61-person-body.png');
+  await maker.getByRole('button', { name: 'Done' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect.poll(() => who()?.build?.hips).toBe(1);
+  expect(who()!.real!.faces.length).toBe(3);
+  expect(Object.keys(who()!.face ?? {}).length).toBeGreaterThan(0);
+});
+
 test('a material as nodes: opened from its sliders, a pattern wired in by hand, a wire cut, taken back, and used', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
