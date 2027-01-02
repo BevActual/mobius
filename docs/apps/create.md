@@ -239,10 +239,12 @@ Your pictures, with edits you can always take back.
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
   **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
-  their size stand over the album, and your albums at the left until a photo is opened (Alt+L folds them away). **Export**, at the right, asks for the format and size, set as they were last time;
-  Enter saves.
+  their size stand over the album, and your albums at the left until a photo is opened (Alt+L folds them away). **Share**, at the right of
+  an open photo, has **Export…**, **Copy photo**, **Use in…** and **Email…**; over an album it is **Export**. Export asks for
+  the format and size, set as they were last time; Enter saves.
 - There is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
-  **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
+  **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots**, **Draw on it in Paint** (brushes, words
+  and layers) and **Show clipping** behind **⋯**. Adjust starts with
   what is used most: **Improve** lets Photo set the light and color (press it again to take that off), and under it are
   **Brightness**, **Contrast**, **Shadows**, **Highlights**, **Warmth** and **Color**. They change all of the photo, or the part
   picked in the row of small pictures: the **Subject** and the **Sky** are there when Photo finds them, on your computer,
@@ -254,6 +256,7 @@ Your pictures, with edits you can always take back.
   **Pick** is in the bar beside Compare. Stars, info, keywords and
   people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
+  In **All Photos**, where no one album is open, they go into **Photos** too.
   **Above the clouds** opens a photograph with its adjustments, to see how each was done.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
@@ -333,7 +336,7 @@ Your pictures, with edits you can always take back.
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo, or in a folder on your computer you choose under **Save in**, which it remembers. It asks for the export
-  settings first: format, size, quality, and a text **Watermark** (such as © Your name) with its place, size and
+  settings first: format (**Same as the photo** until you choose one, so a PNG screenshot stays sharp), size, quality, and a text **Watermark** (such as © Your name) with its place, size and
   opacity; leave the watermark empty for none.
 - **Copy photo** (**Ctrl+C**, or right-click it) copies the photo with its edits, to paste in a slide, a document or
   another program, at up to 2560 pixels on its long side. **Email…**, in the same menu, puts it on a new message in Mail,

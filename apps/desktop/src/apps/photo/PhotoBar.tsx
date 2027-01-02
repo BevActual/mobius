@@ -42,7 +42,7 @@ function ExportTool({ name, exportAs, busy, run }: { name: string; exportAs: str
   return <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', name, title: `${name}, with the edits: ${exportAs}`, icon: I.share, disabled: busy || !run, run: run ?? nothing }} /></OneBarEnd>;
 }
 
-export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onCopy, onChooseCopy, onPaste, pasteTitle, onRevert, onExport, exportAs, make, desk }: {
+export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onCopy, onChooseCopy, onPaste, pasteTitle, onRevert, onExport, exportAs, share, make, desk }: {
   tab: EditTab;
   onTab: (tab: EditTab) => void;
   /** Adjust's own tool: light and color set by Photo, on or off. */
@@ -62,6 +62,8 @@ export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onC
   onExport: (() => void) | null;
   /** The export settings in a few words, for the button's tip. */
   exportAs: string;
+  /** Where else the photo can go: copied, into another app, on an email. */
+  share: readonly MenuEntry[];
   /** The Photo menu: a copy, a slideshow, a print, an HDR... */
   make: readonly MenuEntry[];
   /** Where Photo has no side bar, the ways to edit stand in the card beside the photo: the bar has them only while that is put `away`. */
@@ -87,7 +89,7 @@ export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onC
     <OneBarTools app="photo" {...(!desk || desk.away ? { modes } : {})} {...(desk?.note ? { note: desk.note } : {})} groups={desk ? [[compare, ...pick]] : [own, [compare], carry]} name={[...make, ...(desk ? carry.map((t, i) => ({ ...entry(t), separated: i === 0 })) : []), choose, revert]}
       tools={[{ label: 'Edit', entries: [...EDITS.map((t) => ({ label: t.label, icon: PHOTO_ICONS[t.id], checked: tab === t.id, run: () => onTab(t.id) })), ...[autoTool, ...turns, compare, ...pick, ...carry].map(entry)] },
         { label: 'Photo', entries: [{ label: 'Export…', icon: I.share, disabled: !onExport, run: onExport ?? nothing }] }]} />
-    <ExportTool name="Export a copy" exportAs={exportAs} busy={false} run={onExport} />
+    <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export, copy, use in another app or email', icon: I.share, menu: [{ label: 'Export…', detail: exportAs, disabled: !onExport, run: onExport ?? nothing }, ...share] }} /></OneBarEnd>
   </>;
 }
 
@@ -98,7 +100,7 @@ export function PhotoMakeBar({ onBack }: { onBack: () => void }) {
 }
 
 export function PhotoLibraryBar({ onAdd, onMake, show, sort, picked, onEmpty, exporting, exportAs, make, size }: {
-  /** Null where pictures cannot be added: a smart album, All Photos, Recently Deleted. */
+  /** Null where pictures cannot be added: a smart album, Recently Deleted. */
   onAdd: (() => void) | null;
   /** Make pictures from words. */
   onMake: (() => void) | null;
@@ -115,7 +117,7 @@ export function PhotoLibraryBar({ onAdd, onMake, show, sort, picked, onEmpty, ex
   make: readonly MenuEntry[];
 }) {
   const photos = (n: number) => (n === 1 ? '1 photo' : `${n} photos`);
-  const add: BarTool | null = onAdd && { label: 'Add', name: 'Add photos', title: 'Add photos to this album, or drop them on the window', icon: barIcon('M10 4.500v11M4.500 10h11'), run: onAdd };
+  const add: BarTool | null = onAdd && { label: 'Add', name: 'Add photos', title: 'Add photos, or drop them on the window', icon: barIcon('M10 4.500v11M4.500 10h11'), run: onAdd };
   const makeNew: BarTool[] = onMake ? [{ label: 'Make pictures', title: 'Make pictures from words', icon: PHOTO_ICONS.make, run: onMake }] : [];
   const play = make.find((e) => e.label === 'Play slideshow');
   const looking: BarTool[] = play && !play.disabled ? [{ label: 'Play slideshow', title: 'Play slideshow (Ctrl+Enter)', icon: PHOTO_ICONS.play, run: play.run }] : [];

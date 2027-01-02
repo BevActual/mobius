@@ -18,7 +18,7 @@ import { copyParts, PASTE_HINT, CopyEditsDialog } from './editor/copyAndExport';
 import { Slider, Section, AMOUNT_TINTS, CurveEditor, bandTint, AREA_NAMES, Snapshots, Filmstrip } from './editor/controls';
 import { Icon, PLUS, CLOSE, type Tab } from './editor/parts';
 import { Slideshow } from './editor/slideshow';
-import { Marks, addToFirstAlbum, PhotoGrid } from './editor/grid';
+import { Marks, addPhotos, PhotoGrid } from './editor/grid';
 import { PhotoInfoButton, Keywords, People } from './editor/details';
 import './photo.css';
 import { usePhotoState } from './editor/usePhotoState';
@@ -56,9 +56,7 @@ const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filte
 export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], canEmail = false, onAsk, onEditInPaint, onServices }: { /** Asks Mobius about the open photo. */ onAsk?: (words: string) => void; /** Whether Mail has an account to write a message from. */ canEmail?: boolean; /** Settings, AI services: where a service that makes pictures is connected. */ onServices?: () => void; photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
-    const files = [...e.dataTransfer.files].filter(photoFile);
-    const album = photos.album ?? photos.albums[0]?.name;
-    if (files.length) void (album ? photos.addFiles(album, files) : addToFirstAlbum(photos, files));
+    void addPhotos(photos, [...e.dataTransfer.files].filter(photoFile));
   };
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;
   if (photos.maker.open) return <PanelLayout app="photo" panels={listPanels}><PhotoMakePage photos={photos} onServices={onServices} /></PanelLayout>;
@@ -125,7 +123,10 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
     photos.maker.addFrom([{ dataUrl: now.toDataURL('image/jpeg', 0.92), name: photoName(open.path) }]);
     photos.maker.setOpen(true);
   };
-  const photoOut: MenuEntry[] = [{ label: 'Copy photo', keys: 'Ctrl+C', disabled: !img, run: copyPhoto }, { label: 'Use in…', disabled: !img, run: () => { const p = photoParcel(); if (p) useIn([p]); } }, { label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), canEmail ? { label: 'Email…', disabled: !img, run: () => void emailPhoto() } : EMAIL_NEEDS_ACCOUNT, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  const copyIt: MenuEntry = { label: 'Copy photo', keys: 'Ctrl+C', disabled: !img, run: copyPhoto }, useIt: MenuEntry = { label: 'Use in…', disabled: !img, run: () => { const p = photoParcel(); if (p) useIn([p]); } };
+  const emailIt: MenuEntry = canEmail ? { label: 'Email…', disabled: !img, run: () => void emailPhoto() } : EMAIL_NEEDS_ACCOUNT;
+  const photoShare = [copyIt, useIt, emailIt];
+  const photoOut: MenuEntry[] = [copyIt, useIt, { label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), emailIt, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   /** Where the chosen adjustment applies. */
   const where = sel && (
     <Section name="Where" open={!closed.has('Where')} changed={groupChanged(sel, 'where')} onToggle={() => toggleSection('Where')} onReset={() => set('reset:Where', (a) => Object.assign(a, resetGroup(a, 'where')))}>
@@ -190,6 +191,7 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
   const settingsRow = <p className="photo-card-foot"><button type="button" onClick={() => setAllSettings(few)}>{few ? 'All settings' : 'Fewer settings'}</button><span role="status">{count}</span></p>;
   const goTo = (t: Tab) => { setTab(t); showPanel('adjust'); };
   const more: MenuEntry[] = [{ label: 'Fill', detail: 'Take something out or put something in', checked: tab === 'fill', run: () => setTab('fill') }, { label: 'Snapshots', detail: 'Looks kept by name', checked: tab === 'snapshots', run: () => setTab('snapshots') },
+    ...(onEditInPaint ? [{ label: 'Draw on it in Paint', detail: 'Brushes, words and layers', keys: 'Ctrl+E', disabled: !img, run: () => void editInPaint() }] : []),
     { label: 'Show clipping', keys: 'J', separated: true, checked: clip, run: () => setClip((on) => !on) }, { label: 'All settings', checked: !few, run: () => { setTab('adjust'); setAllSettings(few); } }];
   return (
     <section className="photo-page photo-view" data-under={dark ? 'dark' : undefined} data-to-edge={dark || undefined} aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
@@ -198,8 +200,8 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
       <PhotoEditBar tab={tab} onTab={goTo} desk={{ note: many, picked: edits.flag === 'pick', onPick: () => void photos.mark(open.path, { flag: edits.flag === 'pick' ? null : 'pick' }), away: !beside.open }} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
         turn={{ left: rotate, flipped: geometry.flip, flip: () => setGeometry({ ...geometry, flip: !geometry.flip, crop: flippedCrop(geometry.crop) }) }} onCompare={() => setComparing((c) => !c)}
         onCopy={() => copyNow(copyParts())} onChooseCopy={() => setChoosingCopy(true)} onPaste={photos.copied ? pasteNow : null} pasteTitle={PASTE_HINT(photos.copied)}
-        onRevert={unedited(edits) ? null : revert} onExport={img ? () => setExportOpen(true) : null} exportAs={exportWords(exportSettings)} make={photoOut} />
-      {exportOpen && <ExportDialog count={1} settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportIt()} onClose={() => setExportOpen(false)} />}
+        onRevert={unedited(edits) ? null : revert} onExport={img ? () => setExportOpen(true) : null} exportAs={exportWords(exportSettings, open.path)} share={photoShare} make={photoOut} />
+      {exportOpen && <ExportDialog count={1} path={open.path} settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportIt()} onClose={() => setExportOpen(false)} />}
       {choosingCopy && <CopyEditsDialog onCopy={copyNow} onClose={() => setChoosingCopy(false)} />}
       {hdr && at >= 0 && <HdrSheet photos={photos} list={slideList} at={at} onClose={() => setHdr(false)} />}
       {pano && at >= 0 && <PanoSheet photos={photos} list={slideList} at={at} onClose={() => setPano(false)} />}
@@ -224,7 +226,7 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
           </p>
           <p className="photo-busy" role="status">{busy && <span className="glass-over">{busy}</span>}</p>
           <div className="photo-frame" ref={(el) => { frame.current = el; lift.frame.current = el; }} {...lift.press}
-            onContextMenu={(e) => { if (cropping || retouching || filling || painting) return; e.preventDefault(); setPhotoMenu({ x: e.clientX, y: e.clientY }); }}
+            onContextMenu={(e) => { e.preventDefault(); setPhotoMenu({ x: e.clientX, y: e.clientY }); }}
             onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
             <BeforeAfter showing={before}><canvas ref={shown} className="photo-canvas" role="img" aria-label={before ? 'The photo before edits' : 'The photo with edits'} /></BeforeAfter>
             {lift.view}

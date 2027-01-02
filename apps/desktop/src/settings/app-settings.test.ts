@@ -14,8 +14,8 @@ afterEach(() => { delete (globalThis as { window?: unknown }).window; });
 
 describe("apps' own options", () => {
   it('reads one field of a JSON setting the way the app does, and keeps the other fields when it changes', () => {
-    const format = part('mobius.photos.export', readExportSettings, 'format', [{ value: 'jpg', label: 'JPEG' }, { value: 'png', label: 'PNG' }], 'f', { label: 'Export as', description: '' });
-    expect(format.get()).toBe('jpg');
+    const format = part('mobius.photos.export', readExportSettings, 'format', [{ value: 'same', label: 'Same as the photo' }, { value: 'jpg', label: 'JPEG' }, { value: 'png', label: 'PNG' }], 'f', { label: 'Export as', description: '' });
+    expect(format.get()).toBe('same');
     kept.set('mobius.photos.export', JSON.stringify({ format: 'jpg', quality: 80, watermark: '© Andrew' }));
     format.set('png');
     const now = JSON.parse(kept.get('mobius.photos.export')!);
@@ -23,7 +23,7 @@ describe("apps' own options", () => {
     format.set('gif');
     expect(JSON.parse(kept.get('mobius.photos.export')!).format).toBe('png');
     kept.set('mobius.photos.export', 'not json');
-    expect(format.get()).toBe('jpg');
+    expect(format.get()).toBe('same');
   });
 
   it('gives Photo, Music, Sheets, Docs (with its PDFs and page layouts) and CAD options whose kept value is one of their choices', () => {

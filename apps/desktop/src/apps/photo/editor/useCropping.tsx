@@ -22,6 +22,7 @@ export function useCropping(w: WithPhotoKeys) {
     if (r !== null) setGeometry({ ...geometry, crop: fitAspect(geometry.crop, r, frameAspect) });
   };
   const cropDown = (handle: Handle) => (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
