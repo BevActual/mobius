@@ -33,6 +33,10 @@ test('a link to words on an open page shows them in its tab', { tag: '@shell', a
   // What a pressed link in a note says to the window (web-link.ts).
   await mobius.shell.evaluate((url) => window.dispatchEvent(new CustomEvent('mobius:web-link', { detail: { url, background: false } })), `${page}#:~:text=E27%20globe%20opal%20white`);
   await expect.poll(() => runInPage(mobius!.app, lamp!.id, 'scrollY > 1000')).toBe(true);
+  // With Ctrl (`background`) the page goes there too, and the app in front stays.
+  await runInPage(mobius.app, lamp!.id, 'scrollTo(0, 0)');
+  await mobius.shell.evaluate((url) => window.dispatchEvent(new CustomEvent('mobius:web-link', { detail: { url, background: true } })), `${page}#:~:text=E27%20globe%20opal%20white`);
+  await expect.poll(() => runInPage(mobius!.app, lamp!.id, 'scrollY > 1000')).toBe(true);
   expect((await tabs()).length).toBe(1);
   expect(loads).toBe(1);
 });

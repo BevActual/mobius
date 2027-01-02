@@ -1,3 +1,4 @@
+import { openPage } from '../../../common/between/web-link';
 import { withSteps } from '@mobius/shared';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { NotesSidebar, type SidebarWords } from '../../../common/library/NotesSidebar';
@@ -37,7 +38,7 @@ function StepRow({ step, current }: { step: ResearchStep; current: boolean }) {
   return (
     <li className="research-step" data-current={current || undefined} data-failed={step.status === 'failed' || undefined}>
       {current ? <DotMatrix mode={step.kind === 'search' ? 'searching' : 'reading'} cols={6} rows={3} className="research-step-matrix" /> : <span className="research-step-mark" aria-hidden="true" />}
-      {step.url ? <a href={step.url} title={step.url} onClick={(e) => { e.preventDefault(); void window.mobius.browser.open(step.url!); }}>{words}</a> : <span>{words}</span>}
+      {step.url ? <a href={step.url} title={step.url} onClick={(e) => { e.preventDefault(); void openPage(step.url!); }}>{words}</a> : <span>{words}</span>}
     </li>
   );
 }
@@ -190,7 +191,7 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
       <ol>
         {sources.map((s) => (
           <li key={s.url}>
-            <a href={s.url} title={s.url} onClick={(e) => { e.preventDefault(); void window.mobius.browser.open(s.url); }}>
+            <a href={s.url} title={s.url} onClick={(e) => { e.preventDefault(); void openPage(s.url); }}>
               <span className="research-source-site">{s.site}</span>
               <span className="research-source-title">{s.title}</span>
               {s.note && <span className="research-source-note">{s.note}</span>}
@@ -240,7 +241,7 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
             <div className="research-chips" aria-label="Sources at a glance">
               {[...new Set(sources.map((s) => s.site))].slice(0, 4).map((site) => {
                 const first = sources.find((s) => s.site === site)!;
-                return <a key={site} className="research-chip" href={first.url} title={first.title} onClick={(e) => { e.preventDefault(); void window.mobius.browser.open(first.url); }}><span className="research-chip-dot" aria-hidden="true">{site.charAt(0).toUpperCase()}</span>{site}</a>;
+                return <a key={site} className="research-chip" href={first.url} title={first.title} onClick={(e) => { e.preventDefault(); void openPage(first.url); }}><span className="research-chip-dot" aria-hidden="true">{site.charAt(0).toUpperCase()}</span>{site}</a>;
               })}
               {siteCount > 4 && <span className="research-chip research-more">+{siteCount - 4}</span>}
             </div>
