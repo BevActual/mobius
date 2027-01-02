@@ -4,6 +4,7 @@
  * the few files it touches, so what else is in them stays as it was written, and undo puts just those back.
  */
 import { withSteps } from '@mobius/shared';
+import { materialsOf, partsIn, type Recipe } from './play-makers';
 import { surfaceOf } from './play-surfaces';
 import type { Drive, Race } from './play-drive';
 import type { Can, Feel, Health, Moment, Piece } from './play-fight';
@@ -21,7 +22,7 @@ export interface Shaped { id: string; stroke: Stroke; moved: { id: string; at: V
 export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[]; /** What holds it: a hinge, a rope, or something it is fixed to. */ held?: Held }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; kind?: string; at?: V3; turn?: V3; scale?: V3; smooth?: boolean; modifiers?: unknown[]; material?: { colour?: string; rough?: number; metal?: number; emit?: number; picture?: string; across?: number; /** A surface it is made of (play-surfaces.ts), how it lies, and a color over it. */ made_of?: string; bumps?: number; shine?: number; tint?: string }; lit?: { colour?: string; emit?: number } }[]; model?: string; moves?: Record<string, number>; /** Which of its moves is for what, where their names do not say; and whether only they move it. */ does?: Record<string, string>; stiff?: boolean; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; solid?: unknown[]; kg?: number; /** What it sounds like underfoot. */ ground?: string; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive; /** How often it can be hurt; what it can do by a key, when it is who you play; and what one sees and hears of it. */ hearts?: Health; can?: Can[]; feels?: Partial<Record<Moment, Feel>> }
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; kind?: string; at?: V3; turn?: V3; scale?: V3; smooth?: boolean; modifiers?: unknown[]; material?: { colour?: string; rough?: number; metal?: number; emit?: number; picture?: string; across?: number; /** A surface it is made of (play-surfaces.ts), how it lies, and a color over it. */ made_of?: string; bumps?: number; shine?: number; tint?: string }; lit?: { colour?: string; emit?: number } }[]; /** Made by rule, in place of objects (play-makers.ts). */ made?: Recipe; model?: string; moves?: Record<string, number>; /** Which of its moves is for what, where their names do not say; and whether only they move it. */ does?: Record<string, string>; stiff?: boolean; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; solid?: unknown[]; kg?: number; /** What it sounds like underfoot. */ ground?: string; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive; /** How often it can be hurt; what it can do by a key, when it is who you play; and what one sees and hears of it. */ hearts?: Health; can?: Can[]; feels?: Partial<Record<Moment, Feel>> }
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { hits: string } | { runs_out: string } | { pressed: string } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { make: { what: string; at?: string; most?: number } } | { hurt: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
@@ -526,17 +527,14 @@ export interface Paper { madeOf?: string; picture?: string | null; across?: numb
 /** The parts a kind is made of, by their names; those without one are the kind itself. */
 export function partsOf(g: Game, kind: string): Part[] {
   const found = new Map<string, Part>();
-  for (const o of g.kinds.get(kind)?.look?.objects ?? []) {
-    const m = o.material ?? {}, name = o.name ?? '';
+  for (const { name, is: m } of partsIn(g.kinds.get(kind))) {
     if (!found.has(name)) found.set(name, { name, madeOf: m.made_of ?? null, picture: m.picture ?? null, across: m.across ?? surfaceOf(m.made_of)?.across ?? 1, colour: /^#[0-9a-f]{6}$/i.test(m.colour ?? '') ? m.colour! : '#c8c8cc', ...(m.bumps !== undefined && { bumps: m.bumps }), ...(m.shine !== undefined && { shine: m.shine }), ...(m.tint && { tint: m.tint }) });
   }
   return [...found.values()];
 }
 export function paper(texts: Texts, kind: string, part: string, to: Paper): Patch {
   return changeKind(texts, kind, (k) => {
-    for (const o of k.look?.objects ?? []) {
-      if ((o.name ?? '') !== part) continue;
-      const m = o.material ??= {};
+    for (const m of materialsOf(k, part)) {
       // Another lies on it as it comes, not as the one before was set.
       if (to.madeOf || to.picture !== undefined) for (const key of ['made_of', 'picture', 'across', 'bumps', 'shine', 'tint'] as const) delete m[key];
       if (to.madeOf) m.made_of = to.madeOf; else if (to.picture) m.picture = to.picture;

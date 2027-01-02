@@ -40,6 +40,8 @@ import { PiecePanel, PlayScreen, ScreenHelp } from './PlayScreen';
 import { lookOf } from './play-look';
 import { canBeHurt, momentsOf, removeKind, screenOf, setScreen } from './play-fight';
 import { makePiece, ownKind } from './play-pieces';
+import { newMade, setMade } from './play-make';
+import { MadePanel } from './PlayMake';
 import { colourPart, copyAll, madeOf, measure, order, placeAll, reach, removeAll, rename, setSolid, withHolder } from './play-own';
 import type { AskedAt } from './PlayGame';
 import islandPicture from '../../assets/play-lantern-island.jpg';
@@ -401,6 +403,14 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       you: () => showPanel('inspector'),
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
       box: setBox,
+      pulled: ({ id, set, to, done }) => {
+        const g = gameNow.current, t = textsNow.current, kind = g?.things.find((x) => x.id === id)?.kind;
+        if (!t || !kind) return;
+        const patch = setMade(t, kind, set, to);
+        if (!done) { setTried(patch); return; }
+        setTried(null);
+        if (patch[`kinds/${kind}.json`] !== t[`kinds/${kind}.json`]) change(patch);
+      },
       held: (what) => { const g = gameNow.current; if (g) change(drag(g, what)); },
       sun: (to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(changeFile(t, (f) => { f.sky = { ...f.sky, sun: { ...f.sky?.sun, ...to } }; }, g.level)); },
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
@@ -540,6 +550,17 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     change(patch);
     if (id) show(kind, id, to.see);
   };
+  /** One that is made by rule, with its settings beside it. */
+  const putMade = async (what: string) => {
+    setAsking(false);
+    const ready = game && texts && newMade(texts, game, what, null), made = ready && readGame(apply(texts, ready.patch), Object.keys(data), level);
+    if (!made) return;
+    const to = await where('problem' in made ? 1 : reach(made.kinds.get(ready.kind))), g = gameNow.current, t = textsNow.current;
+    if (!g || !t) return;
+    const { kind, id, patch } = newMade(t, g, what, to.at, (to.way * Math.PI) / 180);
+    change(patch);
+    if (id) { setPart('looks'); show(kind, id, to.see); showPanel('inspector'); }
+  };
   const chosenAll = (): Thing[] => (game ? [...(chosen ? [chosen.id] : []), ...also].flatMap((id) => game.things.filter((t) => t.id === id)) : []);
   /** More of some things, as they stand to each other: round a place, or beside them. All of the new ones are chosen. */
   const more = (these: readonly Thing[], to: V3 | null, see = false) => {
@@ -608,7 +629,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces key={kind} game={game} kind={kind} texts={texts} data={files.data} onMake={(part, was) => setMaking({ kind, part, was })} onTry={(part, to) => setTried(to && paper(texts, kind, part, to))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => { setTried(null); change(paper(texts, kind, part, to)); }} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
   /** What all of a kind look like and are, with what makes one of them another. */
   const looks = (kind: string, id?: string) => game && texts && <><OwnPanel key={kind} game={game} kind={kind} onName={(name) => change(rename(texts, kind, name))} onSolid={(as) => change(setSolid(texts, kind, as))} onMeasure={(axis, long) => change(measure(texts, kind, axis, long))}
-    {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{surfaces(kind)}</>;
+    {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{game.kinds.get(kind)?.look?.made && <MadePanel key={`made ${kind}`} texts={texts} kind={kind} is={game.kinds.get(kind)!} onTry={setTried} onChange={change} />}{surfaces(kind)}</>;
   const deleteKind = (kind: string) => { if (game && texts) { change(removeKind(texts, game, kind)); chooseNothing(); } };
   const moves = (kind: string, id: string) => game && texts && <MovesPanel key={kind} game={game} texts={texts} data={data} kind={kind} onChange={change} onSee={(move) => ask({ do: 'show', id, move })} />;
   const feels = (kind: string) => game && texts && momentsOf(game, kind).length > 0 && <FeelsPanel key={kind} game={game} texts={texts} kind={kind} onChange={change} onHear={(sound) => ask({ do: 'hear', sound })} onTry={() => { if (thing && kind === thing.kind) near.current = thing.id; chooseMode('play'); }} />;
@@ -773,7 +794,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
           </div>}
           {!waiting && !back && (note || refused || play.wrong) && !(opened && !note) && <p className="play-word" role="status">{note ?? (refused ? `The game can’t take the last change: ${refused}` : play.wrong)}</p>}
         </div>
-        {asking && (say || mode === 'build') ? <ChangeField onAsk={say && ((words) => { setAsking(false); say(words); })} onPiece={mode === 'build' && !flat ? (id) => void putPiece(id) : undefined} onBring={() => setBringing(true)} onPicture={flat ? (from) => void newDrawn(from) : undefined} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
+        {asking && (say || mode === 'build') ? <ChangeField onAsk={say && ((words) => { setAsking(false); say(words); })} onPiece={mode === 'build' && !flat ? (id) => void putPiece(id) : undefined} onMake={(what) => void putMade(what)} onBring={() => setBringing(true)} onPicture={flat ? (from) => void newDrawn(from) : undefined} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
           : mode === 'build' && !map && game && state !== 'stopped' && !waiting && (shaping ? <FootTools label="Shape the ground" words tools={brushes} /> : depths ? <FootTools label="Near and far" words tools={deep} /> : screen ? null : <FootTools label="Add to the game" words tools={foot} />)}
         {game && texts && screen && mode === 'build' && !map && state !== 'stopped' && <PlayScreen game={game} top={bar} chosen={screen.n} onChoose={(n) => setScreenOn({ n })} onPieces={(all) => change(setScreen(texts, all))} onSaid={setNote} />}
         {game && asked && mode === 'build' && <PointMenu x={asked.at[0] + (stage.current?.getBoundingClientRect().left ?? 0)} y={asked.at[1] + (stage.current?.getBoundingClientRect().top ?? 0)} label="What can be done here" entries={here(asked)} onClose={() => setAsked(null)} />}
@@ -810,11 +831,11 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
 
 const IDEAS = ['Make the jump higher', 'Three more islands to reach', 'Make it night, with stars', 'A door that opens once every lantern is lit'];
 /** What should be different, said over the game, which goes on while Mobius changes it. */
-function ChangeField({ onAsk, onPiece, onBring, onPicture, onClose }: { /** Says it to Mobius; without it, only what is made by hand is offered. */ onAsk: ((words: string) => void) | undefined; /** Puts in one of what comes with Play. */ onPiece: ((id: string) => void) | undefined; onBring: () => void; /** In a flat game: a new thing from a picture. */ onPicture: ((from: From) => void) | undefined; onClose: () => void }) {
+function ChangeField({ onAsk, onPiece, onMake, onBring, onPicture, onClose }: { /** Says it to Mobius; without it, only what is made by hand is offered. */ onAsk: ((words: string) => void) | undefined; /** Puts in one of what comes with Play. */ onPiece: ((id: string) => void) | undefined; /** Puts in an object that is made by rule. */ onMake: (what: string) => void; onBring: () => void; /** In a flat game: a new thing from a picture. */ onPicture: ((from: From) => void) | undefined; onClose: () => void }) {
   const [words, setWords] = useState('');
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
   return <FootField label={onAsk ? 'What should be different?' : 'Something new'} example={onAsk ? (onPiece ? 'Or say what Mobius should make: a fox who runs away' : 'A fox who runs away when you come near') : 'Find something to put in'} value={words} onChange={setWords} inputRef={field} onEscape={onClose} onEnter={() => { if (words.trim()) onAsk?.(words); }}
     end={!words && (onPicture ? <Menu label="From a picture" entries={[{ label: 'From Mobius…', run: () => onPicture('mobius') }, { label: 'From this computer…', run: () => onPicture('computer') }]} trigger={<Button kind="quiet">From a picture…</Button>} /> : <Button kind="quiet" onClick={onBring}>From 3D…</Button>)}
-    above={onPiece ? <Pieces find={words} onPiece={onPiece} /> : !words && onAsk && <div className="play-ideas" role="group" aria-label="Ideas">{IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setWords(idea); field.current?.focus(); }}>{idea}</button>)}</div>} />;
+    above={onPiece ? <Pieces find={words} onPiece={onPiece} onMake={onMake} /> : !words && onAsk && <div className="play-ideas" role="group" aria-label="Ideas">{IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setWords(idea); field.current?.focus(); }}>{idea}</button>)}</div>} />;
 }

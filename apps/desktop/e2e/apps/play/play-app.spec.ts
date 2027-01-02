@@ -384,6 +384,42 @@ test('a part is made of a real surface, seen on it before it is taken', async ()
   await expect.poll(() => made().made_of).toBeUndefined();
 });
 
+test('an object is made by rule, set by its sliders and pulled at on the picture', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^Open ground/ }).click();
+  await mode('Build').click();
+  const files = path.join(folder(), 'Open ground files'), kind = () => JSON.parse(fs.readFileSync(path.join(files, 'kinds/barrel.json'), 'utf8')) as { look: { made: { what: string; another: number; set?: Record<string, number>; of?: Record<string, { made_of?: string }> } } };
+  const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  const ready = shell().getByRole('group', { name: 'Ready to put in' });
+  await ready.getByRole('radio', { name: 'Objects' }).click();
+  await shot('play-19-objects.png');
+  await ready.getByRole('button', { name: 'Barrel', exact: true }).click();
+  await expect(inspector()).toHaveAttribute('aria-label', 'This barrel');
+  const how = inspector().getByRole('group', { name: 'How it is made' });
+  await expect(how.getByRole('slider', { name: 'Height' })).toHaveAttribute('aria-valuetext', '85 cm');
+  await how.getByRole('slider', { name: 'Hoops' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => kind().look.made.set).toEqual({ hoops: 5 });
+  // What is pulled is only looked at until it is let go of.
+  const id = filesIn(path.join(files, 'squares')).flatMap((f) => (JSON.parse(fs.readFileSync(path.join(files, 'squares', f), 'utf8')) as { things: Thing[] }).things).find((t) => t.kind === 'barrel')!.id;
+  const changes = await asked().filter({ hasText: 'kinds/barrel.json' }).count();
+  await say({ pulled: { id, set: 'high', to: 1, done: false } });
+  await expect.poll(() => asked().filter({ hasText: 'kinds/barrel.json' }).count()).toBeGreaterThan(changes);
+  expect(kind().look.made.set).toEqual({ hoops: 5 });
+  await say({ pulled: { id, set: 'high', to: 1.2, done: true } });
+  await expect.poll(() => kind().look.made.set).toEqual({ hoops: 5, high: 1.2 });
+  const was = kind().look.made.another;
+  await how.getByRole('button', { name: 'Another like it' }).click();
+  await expect.poll(() => kind().look.made.another).not.toBe(was);
+  await inspector().getByRole('button', { name: /^Wood is made of/ }).click();
+  await shell().getByRole('dialog', { name: 'What wood is made of' }).getByRole('button', { name: 'Oak' }).click();
+  await expect.poll(() => kind().look.made.of?.wood?.made_of).toBe('oak');
+  await shot('play-20-made-object.png');
+  await how.getByRole('button', { name: 'As it usually is' }).click();
+  await expect.poll(() => kind().look.made.set).toBeUndefined();
+});
+
 test('a surface is made for a part, changed wherever it is, and made from a recipe Mobius wrote', async () => {
   test.slow();
   await island([callsTool('files-write', { path: 'play/Games/Lantern Island files/surfaces/old-wall/recipe.json', content: JSON.stringify({ name: 'Old wall', metres: 2, made: { from: 'Brick' } }) }), says(['There is an old wall now.'])]);

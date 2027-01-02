@@ -29,7 +29,7 @@ pub struct Part { pub id: String, pub name: String, pub is: Material }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Set { pub id: String, pub from: f64, pub to: f64, pub is: f64 }
 #[derive(Clone, Debug, Deserialize)]
-pub struct Maker { pub id: String, pub name: String, pub parts: Vec<Part>, pub set: Vec<Set> }
+pub struct Maker { pub id: String, pub name: String, pub parts: Vec<Part>, pub set: Vec<Set>, /** Which of these its height, its length (along x) and its width are: it is pulled at there. */ #[serde(default)] pub high: Option<String>, #[serde(default)] pub long: Option<String>, #[serde(default)] pub wide: Option<String> }
 static LIST: LazyLock<Vec<Maker>> = LazyLock::new(|| serde_json::from_str(include_str!("../makers.json")).unwrap_or_default());
 pub fn makers() -> &'static [Maker] { &LIST }
 
@@ -37,8 +37,16 @@ pub fn makers() -> &'static [Maker] { &LIST }
 #[derive(Clone, Debug, Default)]
 pub struct Made { pub looks: Vec<Object>, pub solid: Vec<Object> }
 
-/// Makes it, or says what is wrong with what is asked.
+thread_local! { static HAD: std::cell::RefCell<BTreeMap<String, Made>> = const { std::cell::RefCell::new(BTreeMap::new()) } }
+/// Makes it, or says what is wrong with what is asked. What was made a moment ago is not made again: a game is read at every change.
 pub fn make(r: &Recipe) -> Result<Made, String> {
+    let key = format!("{r:?}");
+    if let Some(had) = HAD.with_borrow(|h| h.get(&key).cloned()) { return Ok(had) }
+    let made = anew(r)?;
+    HAD.with_borrow_mut(|h| { if h.len() > 80 { h.clear() } h.insert(key, made.clone()); });
+    Ok(made)
+}
+fn anew(r: &Recipe) -> Result<Made, String> {
     let list = |all: &mut dyn Iterator<Item = &str>| all.collect::<Vec<_>>().join(", ");
     let m = LIST.iter().find(|m| m.id == r.what).ok_or_else(|| format!("nothing is made as “{}”. There are: {}.", r.what, list(&mut LIST.iter().map(|m| &*m.id))))?;
     let name = m.name.to_lowercase();
@@ -107,6 +115,8 @@ impl Work<'_> {
     /// What it is solid as: a box or a round post, by its middle and its halves.
     fn solid(&mut self, kind: Shape, at: V, half: V, turn: V3) { self.made.solid.push(Object { kind, at: round(at), turn, scale: round(half), ..Object::default() }) }
 
+    /// Turns all of it by a quarter, so that its front is where every front is: towards -y.
+    fn turn(&mut self, way: f64) { for o in self.made.looks.iter_mut().chain(&mut self.made.solid) { o.at = [-o.at[1] * way, o.at[0] * way, o.at[2]]; o.turn[2] += 90.0 * way } }
     /// Its edges are broken and uneven as worn, it is a little crooked, its grain goes along it, and no two have the same.
     fn board(&mut self, b: &Board) {
         let seed = self.another();
@@ -321,8 +331,7 @@ impl Work<'_> {
         for i in 1..=slats { let top = i == slats; self.board(&Board { part: "frame", at: V::new(-d, 0.0, seat - 0.02) + up * (back * 2.0 * i as f64 / slats as f64 - if top { 0.035 } else { 0.01 }), half: V::new(w - l * 2.0 + 0.004, if top { 0.04 } else { 0.026_f64.min(back * 0.7 / slats as f64) }, l * 0.45), along: Y, side: up, worn, solid: false, ..Board::default() }) }
         let middle = V::new(-d, 0.0, seat) + up * back;
         self.solid(Shape::Cube, middle, V::new(l, w, back), turn_of(Y.cross(up), Y, up));
-        // Its front is where every front is.
-        for o in self.made.looks.iter_mut().chain(&mut self.made.solid) { o.at = [o.at[1], -o.at[0], o.at[2]]; o.turn[2] -= 90.0 }
+        self.turn(-1.0);
     }
     fn bench(&mut self) {
         let (l, w, high, back, worn) = (self.get("long") / 2.0, self.get("wide") / 2.0, self.get("high"), self.get("back"), self.get("worn"));
@@ -495,6 +504,7 @@ impl Work<'_> {
             let bend = |_: f64, p: V| { let walked = 1.0 - (p.x / w).powi(2); V::new(p.x, p.y, if p.z > 0.0 { p.z - worn * 0.02 * walked * (0.7 + 0.3 * noise(V::new(p.x * 3.0, i as f64 * 1.7, 0.5), s)) } else { p.z }) };
             self.board(&Board { part: "stone", at: V::new(f64::midpoint(x, long / 2.0), 0.0, top - rise / 2.0), half: V::new(w, (long / 2.0 - x) / 2.0, rise / 2.0), along: Y, side: -X, worn: 0.25 + worn * 0.6, bend: Some(&bend), solid: true });
         }
+        self.turn(1.0);
     }
     fn pillar(&mut self) {
         let (high, r, grooves, narrows, broken) = (self.get("high"), self.get("wide") / 2.0, self.many("grooves"), self.get("narrows"), self.get("broken"));

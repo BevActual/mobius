@@ -44,7 +44,7 @@
   { "id": "wall", "name": "Stone wall", "group": "To build with", "kg": 3000, "as": "stays", "high": "high", "wide": "thick", "long": "long",
     "parts": [{ "id": "stones", "name": "Stones", "is": { "made_of": "rock", "tint": "#c9c6c0" } }, { "id": "mortar", "name": "Mortar", "is": { "made_of": "concrete" } }],
     "set": [{ "id": "long", "name": "Length", "from": 0.5, "to": 12, "is": 3, "unit": "m" }, { "id": "high", "name": "Height", "from": 0.3, "to": 6, "is": 2, "unit": "m" }, { "id": "thick", "name": "Thickness", "from": 0.15, "to": 1.5, "is": 0.4, "unit": "m" }, { "id": "stone", "name": "Stones", "from": 0.1, "to": 0.8, "is": 0.26, "unit": "cm" }, { "id": "uneven", "name": "Uneven", "from": 0, "to": 1, "is": 0.5, "unit": "%" }, { "id": "ruined", "name": "Ruined", "from": 0, "to": 1, "is": 0, "unit": "%" }] },
-  { "id": "steps", "name": "Steps", "group": "To build with", "kg": 2000, "as": "stays", "high": "high", "long": "long", "wide": "wide",
+  { "id": "steps", "name": "Steps", "group": "To build with", "kg": 2000, "as": "stays", "high": "high", "long": "wide", "wide": "long",
     "parts": [{ "id": "stone", "name": "Steps", "is": { "made_of": "concrete" } }],
     "set": [{ "id": "high", "name": "Height", "from": 0.15, "to": 6, "is": 1, "unit": "m" }, { "id": "long", "name": "Length", "from": 0.2, "to": 12, "is": 1.6, "unit": "m" }, { "id": "wide", "name": "Width", "from": 0.4, "to": 8, "is": 1.4, "unit": "m" }, { "id": "steps", "name": "Steps", "from": 1, "to": 40, "is": 6 }, { "id": "worn", "name": "Worn", "from": 0, "to": 1, "is": 0.5, "unit": "%" }] },
   { "id": "pillar", "name": "Pillar", "group": "To build with", "kg": 1500, "as": "stays", "high": "high", "long": "wide",

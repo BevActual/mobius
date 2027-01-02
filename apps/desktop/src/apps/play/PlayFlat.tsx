@@ -5,6 +5,7 @@ import { AWAY, JUMPS, PACE, awayOf, eyeOf, grounds, isSolid, moveName, movesLeft
 import { canBePlayed, cap, nameOf, several, howMany, type Game } from './play-format';
 import { addressOf } from './play-paint';
 import { Amount, Pick, rounded } from './PlayPanels';
+import { Still } from './PlayMake';
 
 export type Data = Readonly<Record<string, string>>;
 export type From = 'paint' | 'mobius' | 'computer';
@@ -24,6 +25,7 @@ export const patchOf = (data: Data, { picture, squares: [along, down] = [3, 3] }
 export function kindLook(game: Game, data: Data, kind: string): ReactNode {
   const look = game.kinds.get(kind)?.look, move = movesOf(game.kinds.get(kind))[0];
   if (look?.ground) return <span className="play-patch" aria-hidden="true" style={patchOf(data, look.ground)} />;
+  if (look?.made) return <Still what={look.made.what} />;
   return look?.drawn && move && <Drawn data={data} strip={move[1]} ratio={look.drawn.wide / look.drawn.high} />;
 }
 

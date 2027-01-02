@@ -175,6 +175,26 @@ falls more than about five times is too hard.
   There are wood: `old-pine`, `parquet`, `oak`, `dark-wood`, `worn-table`, `gray-planks`, `old-planks`; brick and plaster: `old-brick`, `red-brick`, `washed-brick`, `white-brick`, `plaster`, `worn-plaster`, `clay`; stone and ground: `stone-tiles`, `concrete`, `slate`, `forest-floor`, `gravel`, `dry-grass`, `mossy-ground`, `rock`, `sand`, `marble`; metal and cloth: `tread-plate`, `painted-metal`, `rust`, `iron-sheet`, `leather`, `wool`, `patterned-cloth`. Each already has its true size, so leave `across` out unless it looks too large or small.
   `bumps` and `shine` are 1 as it was photographed, 0 to 2; `tint` is a colour over it (`"#d8c8a8"`), light ones only. Do not mix surfaces and plain bright colours in one place. On things
   close by, give a cube a small `bevel`, since no real edge is sharp. The ground's top can have one too.
+- **Everyday objects that should look real are made by rule**, not built from shapes: `"look":{"made":{"what":"barrel","another":7,"set":{"high":1.1,"worn":0.8},"of":{"hoops":{"made_of":"painted-metal","tint":"#d8b060"}}}}`.
+  Every board has worn edges and a grain of its own. Say only what is otherwise than usual. `another` is any whole number: another number is another one of them, so give each kind its own, and two or three kinds of a rock or a
+  crate where many stand. `of` is a whole material in place of a part's own. Its body is solid as it is made: leave `solid` out. Fronts look along -y. Lengths are in metres, shares 0 to 1, angles in degrees; the usual in brackets:
+  `barrel`: high 0.3-2 (0.85), belly 0-0.35 (0.16), wide 0.3-1.2 (0.6), staves 8-28 (18), hoops 0-8 (4), worn 0-1 (0.35); of wood, hoops.
+  `crate`: wide 0.2-2.5 (0.6), long 0.2-2.5 (0.6), high 0.2-2.5 (0.6), braces 0-2 (1), worn 0-1 (0.5); of boards, frame.
+  `bucket`: high 0.15-0.8 (0.32), opens 0-0.6 (0.2), staves 8-24 (14), handle 0-1 (1), worn 0-1 (0.35); of wood, hoops.
+  `vase`: high 0.08-1.6 (0.32), belly 0-1 (0.55), sits 0.2-0.8 (0.42), neck 0.15-1 (0.45), lip 0-1 (0.4); of clay.
+  `table`: long 0.4-5 (1.5), wide 0.3-2 (0.8), high 0.25-1.3 (0.75), thick 0.015-0.12 (0.04), legs 0.03-0.18 (0.07), boards 1-12 (5), worn 0-1 (0.35); of top, legs.
+  `chair`: high 0.5-1.6 (0.95), wide 0.3-0.9 (0.43), sits 0.25-0.9 (0.45), lean 0-25 (8), slats 1-6 (3), worn 0-1 (0.3); of frame, seat.
+  `bench`: long 0.5-4 (1.5), wide 0.2-0.8 (0.4), high 0.25-0.8 (0.45), back 0-0.7 (0.45), worn 0-1 (0.5); of seat, legs.
+  `stool`: high 0.2-1 (0.48), wide 0.2-0.7 (0.34), legs 3-6 (3), spread 0-25 (11), worn 0-1 (0.3); of seat, legs.
+  `shelf`: long 0.3-4 (1), high 0.3-3.5 (1.9), deep 0.15-0.8 (0.3), shelves 1-9 (5), back 0-1 (1), worn 0-1 (0.2); of boards, back.
+  `rock`: long 0.1-12 (1.1), wide 0.1-12 (0.9), high 0.1-12 (0.75), sharp 0-1 (0.7), rough 0-2 (1), beds 0-1 (0); of stone.
+  `fence`: long 0.5-12 (2.4), high 0.3-3 (1), picket 0.03-0.3 (0.095), gap 0-0.4 (0.045), worn 0-1 (0.7); of pickets, frame.
+  `sign`: high 0.6-5 (2.1), boards 1-5 (2), long 0.3-2 (0.8), crooked 0-1 (0.4), worn 0-1 (0.6); of post, boards.
+  `ladder`: high 0.8-12 (2.6), wide 0.25-1 (0.45), apart 0.15-0.6 (0.3), worn 0-1 (0.5); of wood.
+  `bridge`: long 1-20 (4), wide 0.6-5 (1.4), arch 0-0.3 (0.06), rails 0-1 (1), worn 0-1 (0.6); of planks, frame.
+  `wall`: long 0.5-12 (3), high 0.3-6 (2), thick 0.15-1.5 (0.4), stone 0.1-0.8 (0.26), uneven 0-1 (0.5), ruined 0-1 (0); of stones, mortar.
+  `steps`: high 0.15-6 (1), long 0.2-12 (1.6), wide 0.4-8 (1.4), steps 1-40 (6), worn 0-1 (0.5); of stone.
+  `pillar`: high 0.5-12 (3), wide 0.15-2 (0.5), grooves 0-28 (18), narrows 0-0.5 (0.14), broken 0-1 (0); of shaft, ends.
 - **A surface nobody photographed** is made by rule, from a recipe you write as `surfaces/<name>/recipe.json`: `{"name":"Wet slate","metres":1.5,"made":{"from":"Layered rock","over":[{"kind":"wet","much":0.5,"size":0.4}]}}`. Then it is
   `"material":{"made_of":"wet-slate","across":1.5}`, with `across` the recipe's `metres`. `made` is what a material's `made` is in 3D: read skills.read app:scene, **made**, for its starts, values and what can lie on it. Play makes
   the pictures itself when the game is open, so write none. To change one, write a new folder and use that: the pictures of the old one stay as they are. The person can change it in the material maker, from the thing's card.

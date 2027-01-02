@@ -128,6 +128,12 @@ then; a shared page holds the ones its game uses. A game can have its own in `su
 the direction of the picture at every corner (a tangent), which is what the bumps need. In the app each part shows what it is made of; its gallery shows a surface on the thing itself while the
 mouse rests on it, and nothing is changed until one is pressed.
 
+**Objects can be made by rule.** A kind can say `look.made` in place of `look.objects`: what it is (one of `crates/mobius-play/world/makers.json`: barrel, chair, rock, stone wall and so on), how it is set, what its parts are made
+of, and a number that makes it another one of them. The engine works its shapes out as the game is read (`world/src/make.rs`), the same on every computer, and what is solid of it, which is simpler; so a barrel in a game's files is a line and not
+half a megabyte. Boards are single shapes with broken, uneven edges, a little crooked, each with its own piece of the picture along its grain; what is turned is a line taken round; a rock is a ball split along planes and weathered. In the app
+*Objects*, beside the pieces, puts one in with one press, and its card has a slider for each thing there is to set (`PlayMake.tsx`), seen on it as they move. On the picture it is pulled at by the dots on its top, end and side
+(`src/pulls.rs`), which change the same settings, so that a longer fence has more pickets and not wider ones. A new maker is a function in `make.rs`, its entry in `makers.json`, its line in `docs/agent/play.md` and its picture in `apps/desktop/src/assets/makers`.
+
 **Surfaces can be made.** *Make a new one* in the gallery opens 3D's material maker (`PlayMaker.tsx`), and what it makes is a surface of the game's own: `surfaces/<name>/` with its three pictures, 1024 dots wide as those that come with Play,
 and `recipe.json`, which opens it there again. A changed one is a new folder whose recipe says which it `was`, and it takes that one's place wherever it was used: one step to undo, since only texts change. The one before is left out of the
 gallery. Mobius writes only the recipe; the pictures are made when the game is open.
