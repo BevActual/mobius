@@ -344,10 +344,24 @@ test('a chart is put on a slide, its numbers typed as a table, and shown as a pi
   await at(5, 2).fill('');
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"labels":["Design","Build","Sales"],"series":[{"name":"People","values":[3,4,1]}]');
+  // A table is typed through with Tab: a click takes the whole cell, and the end of a row goes on to the next. A new column is clicked into.
+  await tool('Chart').click();
+  await shell().getByRole('menuitem', { name: 'Edit data…' }).click();
+  await at(1, 2).click();
+  await shell().keyboard.type('Before');
+  await at(1, 3).click();
+  for (const word of ['After', 'Jan', '5', '6', 'Feb', '7', '8', 'Mar', '9', '10', 'Apr', '11', '12']) {
+    await shell().keyboard.type(word);
+    await shell().keyboard.press('Tab');
+  }
+  await expect(at(6, 1)).toBeFocused();
+  await expect(at(1, 5)).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"labels":["Jan","Feb","Mar","Apr"],"series":[{"name":"Before","values":[5,7,9,11]},{"name":"After","values":[6,8,10,12]}]');
   await tool('Chart').click();
   await shell().getByRole('menuitemcheckbox', { name: 'Pie' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"type":"pie"');
-  await expect(page().locator('.slides-canvas').getByRole('img', { name: 'Pie chart of People' })).toBeVisible();
+  await expect(page().locator('.slides-canvas').getByRole('img', { name: 'Pie chart of Before' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-chart.png') });
