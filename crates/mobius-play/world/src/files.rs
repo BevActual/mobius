@@ -418,6 +418,8 @@ pub struct Look {
     pub objects: Vec<Object>,
     /// Made by rule, in place of objects (make.rs): they are worked out as the file is read.
     pub made: Option<crate::make::Recipe>,
+    /// Who someone is, as the person maker has it. Mobius makes the model from this; the engine does not read it.
+    pub person: Option<serde_json::Value>,
     /// A model made in 3D (glTF), with its moves by name.
     pub model: Option<String>,
     /// The moves it has, and how fast each takes it in metres a second: 0 for one done on the spot.

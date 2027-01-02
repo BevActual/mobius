@@ -128,6 +128,10 @@ then; a shared page holds the ones its game uses. A game can have its own in `su
 the direction of the picture at every corner (a tangent), which is what the bumps need. In the app each part shows what it is made of; its gallery shows a surface on the thing itself while the
 mouse rests on it, and nothing is changed until one is pressed.
 
+**People are made in the game.** A kind can say `look.person`: who someone is, as 3D's person maker has it. *New*, then *People*, starts from a face and opens that maker over the game; *Change how they look…* in
+someone's card opens it again. The app makes the model (`play-people.ts`, 3D's `sceneGlb`) and keeps it as `models/person-<sum>.glb`, named after all they are, so undoing finds the one before. When Mobius writes or
+changes a `person`, the model is made the same way as soon as the game is open. The engine does not read `person`.
+
 **Objects can be made by rule.** A kind can say `look.made` in place of `look.objects`: what it is (one of `crates/mobius-play/world/makers.json`: barrel, chair, rock, stone wall and so on), how it is set, what its parts are made
 of, and a number that makes it another one of them. The engine works its shapes out as the game is read (`world/src/make.rs`), the same on every computer, and what is solid of it, which is simpler; so a barrel in a game's files is a line and not
 half a megabyte. Boards are single shapes with broken, uneven edges, a little crooked, each with its own piece of the picture along its grain; what is turned is a line taken round; a rock is a ball split along planes and weathered. In the app

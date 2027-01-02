@@ -1,5 +1,5 @@
 /** What a kind is known by, what there is to put in a game by hand, and what a kind is: its name, its measures, how solid. */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Segmented, TextField, ValueRow } from '../../ui';
 import { howMany, nameOf, several, type Game, type Kind } from './play-format';
 import { lookOf } from './play-look';
@@ -15,15 +15,18 @@ export function Look({ objects, rest = null }: { objects: NonNullable<Kind['look
   return made ? <img className="play-look" src={made} alt="" draggable={false} /> : rest;
 }
 
+const People = lazy(() => import('./PlayPerson').then((m) => ({ default: m.People })));
+
 /** Everything that can be put in a game with one press: what does something in it, and objects to be set as one likes. */
-export function Pieces({ find, onPiece, onMake }: { /** Only those whose name has this in it. */ find: string; onPiece: (id: string) => void; onMake: (what: string) => void }) {
-  const [now, setNow] = useState<'pieces' | 'objects'>('pieces');
+export function Pieces({ find, onPiece, onMake, onPerson }: { /** Only those whose name has this in it. */ find: string; onPiece: (id: string) => void; onMake: (what: string) => void; onPerson: (from: number) => void }) {
+  const [now, setNow] = useState<'pieces' | 'objects' | 'people'>('pieces');
   const said = find.trim().toLowerCase(), shown = SHOWN.filter((p) => !said || p.name.toLowerCase().includes(said));
   if (!shown.length && !MAKERS.some((m) => m.name.toLowerCase().includes(said))) return null;
   return (
     <div className="play-pieces" role="group" aria-label="Ready to put in" data-all={!said || undefined}>
-      {!said && <Segmented label="What to put in" value={now} choices={[{ value: 'pieces', label: 'Pieces' }, { value: 'objects', label: 'Objects' }]} onChange={setNow} />}
+      {!said && <Segmented label="What to put in" value={now} choices={[{ value: 'pieces', label: 'Pieces' }, { value: 'objects', label: 'Objects' }, { value: 'people', label: 'People' }]} onChange={setNow} />}
       {(said || now === 'objects') && <Makers find={find} onMake={onMake} />}
+      {!said && now === 'people' && <Suspense fallback={null}><People onStart={onPerson} /></Suspense>}
       {(said || now === 'pieces') && GROUPS.filter((group) => shown.some((p) => p.group === group)).map((group) => (
         <section key={group} aria-label={group} style={said ? undefined : { gridColumn: `span ${SHOWN.filter((p) => p.group === group).length}` }}><h3>{group}</h3>
           <div>{shown.filter((p) => p.group === group).map((p) => <button key={p.id} type="button" title={p.about ? `${p.name}: ${p.about.charAt(0).toLowerCase()}${p.about.slice(1)}` : p.name} onClick={() => onPiece(p.id)}><Look objects={p.kind.look?.objects} /><span>{p.name}</span></button>)}</div>

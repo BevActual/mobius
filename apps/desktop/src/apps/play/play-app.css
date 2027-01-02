@@ -352,3 +352,5 @@
 .play-gallery > footer > :first-child { flex: 1 0 100%; }
 .play-gallery > footer > button { flex: none; padding: 5px 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; }
 .play-gallery > footer > button:hover { background: var(--soft); }
+.play-people > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.play-people .play-look { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; }
