@@ -1,4 +1,5 @@
 /** Makes a material's pictures from its recipe on the graphics card (scene-make-gl.ts), one at a time, and keeps the last ones. */
+import { addressOf } from './picture-address';
 import { BLUR, FINISH, FORM, LAID, RELIEF } from './scene-make-gl';
 import { isNotesFailure } from '@mobius/shared';
 import { BLEND, EVEN, JOIN, NODE, SEEN } from './scene-nodes-gl';
@@ -149,7 +150,7 @@ export const split = (ref: string): [MadeKind, string] | null => { const m = MAD
 /** One of its pictures as an address, for what reads files. */
 export async function madePicture(ref: string, n = ACROSS): Promise<string> {
   const [kind, json] = split(ref)!, blob = await (await madeOf(json, n))[kind].convertToBlob(kind === 'colour' ? { type: 'image/jpeg', quality: 0.93 } : { type: 'image/jpeg', quality: 0.95 });
-  return new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(f.result as string); f.onerror = () => fail(new Error('The picture could not be read.')); f.readAsDataURL(blob); });
+  return addressOf(blob);
 }
 
 /**

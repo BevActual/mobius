@@ -5,6 +5,7 @@
  * body's head under it is drawn into its shape, so that hair and hats made for the body fit it. What its skin looks like
  * is worked out here, for any color of skin, from where on a face each place is.
  */
+import { addressOf } from './picture-address';
 import type { PersonFile } from './scene-people';
 import { WEAVES, clothBumps, type ClothBumps } from './scene-weave';
 import { gazeOf, movesFor, type Look } from './scene-express';
@@ -176,11 +177,10 @@ export function pictureMade(name: string, url: (file: string) => string, skinOf:
   const now = (async () => {
     const work = { 'made-face': () => faceSkin(of as FaceSkin, url, skinOf), 'made-bumps': () => bumpsAt(of as Bumps, url, skinOf), 'made-shine': () => shineAt(of as Shine, url, skinOf), 'made-body': () => bodySkin(of as BodySkin, url, skinOf), 'made-grain': () => grainAt(of as Grain, url, skinOf), 'made-cloth': async () => clothBumps(of as ClothBumps, await pixels(url(`${(of as ClothBumps).of}-folds`), SIZE)) }[kind]; if (!work) throw new Error('No such picture.');
     const [d, size, quality] = await work(), c = new OffscreenCanvas(size, size); c.getContext('2d')!.putImageData(new ImageData(d, size, size), 0, 0);
-    return URL.createObjectURL(await c.convertToBlob({ type: 'image/jpeg', quality }));
+    return addressOf(await c.convertToBlob({ type: 'image/jpeg', quality }));
   })();
   made.set(name, now); now.catch(() => made.delete(name));
-  // What is shown has been read by then: an address is only for reading it.
-  while (made.size > MOST) { const [first, old] = made.entries().next().value!; made.delete(first); void old.then((u) => URL.revokeObjectURL(u), () => undefined); }
+  while (made.size > MOST) made.delete(made.keys().next().value!);
   return now;
 }
 type Made = [data: Uint8ClampedArray<ArrayBuffer>, size: number, quality: number];

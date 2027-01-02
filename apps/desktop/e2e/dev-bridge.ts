@@ -64,6 +64,9 @@ export function shellStandIn({ url, token }: { url: string; token: string }): vo
       if (listening.has(event)) w.__mobiusEmit?.(event, payload);
     };
   });
+  // Nor do they show a picture at a blob address (img-src there): what a program gives an image is refused here too.
+  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
+  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(this: HTMLImageElement, to: string) { src.set!.call(this, /^blob:/i.test(to) ? 'data:,' : to); } });
   const answer = (value: unknown, status = 200) => new Response(JSON.stringify(value ?? null), { status, headers: { 'content-type': 'application/json' } });
   const fetched = window.fetch.bind(window);
   window.fetch = async (from, how) => {

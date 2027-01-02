@@ -216,6 +216,8 @@ vec3 bumped(float picture, vec2 uv, vec4 us, vec3 vs, vec3 e1, vec3 e2, vec3 n) 
   vec2 a = vec2(us.y - us.x, vs.y - vs.x), b = vec2(us.z - us.x, vs.z - vs.x); float det = a.x * b.y - a.y * b.x;
   if (abs(det) < 1e-12) return n;
   vec3 tu = (e1 * b.y - e2 * a.y) / det, tv = (e2 * a.x - e1 * b.x) / det, q = textureLod(pictures, vec3(uv, picture - 1.0), 0.0).xyz * 2.0 - 1.0;
+  // A picture that is not there yet is white: it has no bumps.
+  if (min(q.x, min(q.y, q.z)) > 0.99) return n;
   tu = normalize(tu - dot(tu, n) * n); tv = normalize(tv - dot(tv, n) * n);
   return normalize(tu * q.x - tv * q.y + n * max(q.z, 0.05));
 }
