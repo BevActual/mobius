@@ -27,7 +27,8 @@ import { levelPosition } from './Pro';
  * - `readOnly` shows the patch: choosing and Tab still work, nothing moves or connects.
  */
 
-export type PortKind = 'audio' | 'note' | 'control';
+/** Music's three, and what the wires of 3D's materials carry. */
+export type PortKind = 'audio' | 'note' | 'control' | 'number' | 'colour' | 'material';
 export interface PortSpec { id: string; label: string; kind: PortKind }
 export interface PatchBox {
   id: string;
@@ -44,7 +45,7 @@ export interface PatchBox {
 }
 export interface PortEnd { box: string; port: string }
 export interface ParamEnd { box: string; param: string }
-export interface PatchCable { id: string; from: PortEnd; to: PortEnd | ParamEnd; proposed?: boolean }
+export interface PatchCable { id: string; from: PortEnd; to: PortEnd | ParamEnd; proposed?: boolean; /** Its own color, instead of its source box's. */ color?: ContentColor }
 /** One end of a cable as `canConnect` sees it. */
 export interface PortInfo { box: string; id: string; kind: PortKind; side: 'in' | 'out'; param: boolean }
 export type PatchSelection = { kind: 'box' | 'cable'; id: string } | null;
@@ -66,6 +67,10 @@ export interface PatchCanvasProps {
   onRemove?: (box: string) => void;
   canConnect?: (from: PortInfo, to: PortInfo) => boolean;
   levels?: Ref<PatchLevels>;
+  /** A cable let go over empty canvas (`from` is the port it came from), or empty canvas pressed twice: `at` in canvas units, `seen` on the screen. */
+  onEmpty?: (at: { x: number; y: number }, seen: { x: number; y: number }, from: PortInfo | null) => void;
+  /** What lies over the canvas's edges, in pixels (top, right, bottom, left): Fit keeps clear of it. */
+  clear?: readonly [number, number, number, number];
   /** Shows the patch only: no moves, cables or removing. */
   readOnly?: boolean;
   /** Grid step in canvas units; boxes snap to it. */
@@ -73,6 +78,7 @@ export interface PatchCanvasProps {
   className?: string;
 }
 
+const NO_EDGE = [0, 0, 0, 0] as const;
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2;
 const FIT_PAD = 24;
@@ -264,7 +270,7 @@ const FIT = <svg viewBox="0 0 20 20"><path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H
 
 export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function PatchCanvas({
   label, boxes, cables, selected = null, onSelect, onMove, onMoveCommit, onConnect, onDisconnect, onRemove, canConnect = defaultCanConnect,
-  levels, readOnly = false, grid = 8, className,
+  levels, readOnly = false, grid = 8, className, onEmpty, clear = NO_EDGE,
 }, outer) {
   const root = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -281,6 +287,8 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
   const [, setPortsVersion] = useState(0);
   const [status, setStatus] = useState('');
   const space = useRef(false);
+  const opened = useRef(onEmpty);
+  opened.current = readOnly ? undefined : onEmpty;
   const fitted = useRef(false);
 
   const titles = useMemo(() => new Map(boxes.map((b) => [b.id, b.title])), [boxes]);
@@ -336,9 +344,10 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     const minY = Math.min(...els.map((el) => el.offsetTop));
     const maxX = Math.max(...els.map((el) => el.offsetLeft + el.offsetWidth));
     const maxY = Math.max(...els.map((el) => el.offsetTop + el.offsetHeight));
-    const k = clamp(Math.min((v.clientWidth - FIT_PAD * 2) / Math.max(1, maxX - minX), (v.clientHeight - FIT_PAD * 2) / Math.max(1, maxY - minY)), MIN_ZOOM, 1);
-    setCamera({ k, x: (v.clientWidth - (maxX - minX) * k) / 2 - minX * k, y: (v.clientHeight - (maxY - minY) * k) / 2 - minY * k });
-  }, []);
+    const [top, right, bottom, left] = clear, wide = v.clientWidth - left - right, tall = v.clientHeight - top - bottom;
+    const k = clamp(Math.min((wide - FIT_PAD * 2) / Math.max(1, maxX - minX), (tall - FIT_PAD * 2) / Math.max(1, maxY - minY)), MIN_ZOOM, 1);
+    setCamera({ k, x: left + (wide - (maxX - minX) * k) / 2 - minX * k, y: top + (tall - (maxY - minY) * k) / 2 - minY * k });
+  }, [clear]);
   useEffect(() => {
     if (fitted.current || !boxes.length) return;
     fitted.current = true;
@@ -446,7 +455,11 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
       const target = hit?.dataset.portKey;
       const info = target ? infoOf(target) : undefined;
       if (target && info && target !== key && canEnd(info)) finish(target);
-      else setDraft(null);
+      else {
+        setDraft(null);
+        const under = document.elementFromPoint?.(ev.clientX, ev.clientY);
+        if (!hit && under && view.current?.contains(under) && !under.closest('.ui-patch-box')) opened.current?.(toCanvas(ev.clientX, ev.clientY), { x: ev.clientX, y: ev.clientY }, entry.info);
+      }
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -584,7 +597,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     return (
       <g key={c.id} data-selected={chosen || undefined}>
         <path className="ui-cable-hit" d={d} onPointerDown={(e) => { if (e.button === 0 && !space.current) { e.stopPropagation(); onSelect?.({ kind: 'cable', id: c.id }); view.current?.focus({ preventScroll: true }); } }} />
-        <path className="ui-cable" d={d} data-cable={c.id} data-color={colors.get(c.from.box)} data-proposed={c.proposed || undefined} />
+        <path className="ui-cable" d={d} data-cable={c.id} data-color={c.color ?? colors.get(c.from.box)} data-proposed={c.proposed || undefined} />
       </g>
     );
   };
@@ -610,6 +623,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
           className="ui-patch-view"
           tabIndex={-1}
           onPointerDown={panDown}
+          onDoubleClick={(e) => { if (!(e.target as Element).closest('.ui-patch-box')) opened.current?.(toCanvas(e.clientX, e.clientY), { x: e.clientX, y: e.clientY }, null); }}
           // Focusing a port or box off screen scrolls the view, which the camera can't see: move the camera instead.
           onScroll={(e) => {
             const v = e.currentTarget;

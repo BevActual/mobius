@@ -64,9 +64,9 @@ export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame
   // Characters go out as they were built, with their bones, their weights and every frame of what they do.
   const run = keptAsKeys(await fallen(doc)), geometry = geometryCache(shapeOf), goes = grownScene(posedScene(keptHanging(run, run.run, frame), frame, true));
   // The pictures materials show, read from the scene's files to go inside the file.
-  const kept = new Map<string, PictureBytes>();
+  const kept = new Map<string, PictureBytes>(), holed = new Set(goes.objects.flatMap((o) => (o.material?.cut ? picturesOf(o.material) : [])));
   for (const ref of new Set(goes.objects.flatMap((o) => (o.hidden ? [] : picturesOf(o.material))))) {
-    const ours = await ourPicture(ref), got = await (ours ? asPng(ours) : window.mobius.scene?.asset?.(path, ref))?.catch(() => null);
+    const ours = await ourPicture(ref, true), got = await (ours ? (ours.startsWith('data:image/jpeg') && !(game && ref.startsWith('people:')) ? Promise.resolve({ dataUrl: ours }) : game && ref.startsWith('people:') ? asPng(ours, ref.includes('face') && !holed.has(ref) ? 2048 : 1024, !holed.has(ref)) : asPng(ours)) : window.mobius.scene?.asset?.(path, ref))?.catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
     if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });

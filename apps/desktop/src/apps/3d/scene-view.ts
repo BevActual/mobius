@@ -10,6 +10,7 @@ import { FALLING_GLSL, LAYERS, layerAt } from './scene-falling';
 import { fallsNumbers, lightAround, lightOnFalls, sunThrough } from './scene-weather';
 import { SKY, skyPicture, sunOf } from './scene-trace';
 import { solidsVersion } from './scene-solids';
+import { STRAND_GLSL } from './scene-strand';
 import { surfaceGlsl, surfaceNumber, surfacePlace } from './scene-surface';
 import { cellsOf, reachOf, seen, simpler } from './scene-copies';
 import { FOV, eyeOf, linear, program, rayAt, times, viewProj, type Camera } from '../cad/cad-view';
@@ -50,13 +51,13 @@ vec3 turned(vec3 v) { return v + 2.0 * cross(cturn.xyz, cross(cturn.xyz, v) + ct
 vec3 stood(vec3 v) { return turned(v) * cat.w + cat.xyz; }`;
 const OBJECT_VS = `${COPY_VS}
 attribute vec3 p; attribute vec3 n; attribute vec2 uv; attribute vec3 rest; uniform float bent; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wq; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
-void main() { vec4 w = model * vec4(stood(p), 1.0); wp = w.xyz; wq = bent > 0.5 ? (model * vec4(rest, 1.0)).xyz : wp; light = min(1.0, length(n)); wn = nm * turned(n); vuv = uv; gl_Position = vp * w; }`;
+void main() { vec4 w = model * vec4(stood(p), 1.0); wp = w.xyz; wq = bent > 1.5 ? nm * rest : bent > 0.5 ? (model * vec4(rest, 1.0)).xyz : wp; light = min(1.0, length(n)); wn = nm * turned(n); vuv = uv; gl_Position = vp * w; }`;
 
 const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 wq; uniform float bent; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
 uniform sampler2D bumps; uniform sampler2D shine; uniform float bumped; uniform float shined;
-uniform sampler2D tex; uniform float textured; uniform float cut;
+uniform sampler2D tex; uniform float textured; uniform float cut; uniform float strand; uniform float faint;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count; uniform float mist; uniform float soft; uniform sampler2D air; uniform float day;
 uniform vec3 other; uniform int skind; uniform vec3 sbig; uniform vec4 srow[3];
@@ -64,12 +65,19 @@ uniform vec4 lpos[${MAX_LIGHTS}]; uniform vec3 lcol[${MAX_LIGHTS}]; uniform vec4
 const float PI = 3.14159265;
 vec3 tone(vec3 c) { c = c / (1.0 + c); return pow(c, vec3(1.0 / 2.2)); }
 float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
-float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
+float p5(float x) { float y = x * x; return y * y * x; }
+${STRAND_GLSL}float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
 ${kind ? surfaceGlsl([kind]) : ''}
 void main() {
   // A picture's colors are sRGB: made linear, then tinted by the material's color.
   vec4 shown = texture2D(tex, vuv);
-  if (cut > 0.5 && textured > 0.5 && shown.a < 0.5) discard;
+  float there = 1.0;
+  if (strand > 0.5 && textured > 0.5) {
+    // Hair is finer than a pixel: how much of it is here is how much of the pixel it covers, by chance where that can't be shown.
+    there = clamp(shown.a * (faint > 0.5 ? 1.6 : 1.35), 0.0, 1.0); float chance = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + gl_FragCoord.z * 977.0));
+    if (faint > 0.5) { there += (chance - 0.5) * 0.6 * min(1.0, there * 3.0); if (there < 0.06) discard; } else if (there < 0.1 + 0.8 * chance) discard;
+    shown.rgb = clamp(shown.rgb / max(shown.a, 0.05), 0.0, 1.0);
+  } else if (cut > 0.5 && textured > 0.5 && shown.a < 0.5) discard;
   vec3 base = textured > 0.5 ? tint * pow(shown.rgb, vec3(2.2)) : tint;
   vec3 n = normalize(wn);
   vec3 v = normalize(eye - wp);
@@ -120,7 +128,12 @@ void main() {
   vec3 f0 = mix(vec3(0.04), base, metal_);
   vec3 diffuse = base * (1.0 - metal_);
   float nv = max(dot(n, v), 0.001);
-  vec3 sum = vec3(0.0);
+  vec3 sum = vec3(0.0), along = vec3(0.0);
+  if (strand > 0.5) { vec3 dx = dFdx(wp), dy = dFdy(wp); vec2 ux = dFdx(vuv), uy = dFdy(vuv); vec3 w = (dy * ux.x - dx * uy.x) * (ux.x * uy.y - uy.x * ux.y < 0.0 ? -1.0 : 1.0); if (dot(w, w) > 0.0) along = normalize(w); }
+  if (bent > 1.5) along = normalize(wq);
+  // No two hairs of a lock shine at quite the same place.
+  if (strand > 0.5 && textured > 0.5 && dot(along, along) > 0.5) along = normalize(along + n * (shown.r - 0.75) * 0.7);
+  bool hair = dot(along, along) > 0.5;
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= count) break;
     vec3 l; float fall = 1.0;
@@ -133,6 +146,8 @@ void main() {
     }
     // Light that goes in comes out round the edge of the shade, as red as what it goes through.
     float bare = dot(n, l), nl = max(bare, 0.0);
+    // No shadows here: hair on the far side of a head is in the head's own.
+    if (hair) { vec3 w = normalize(v - along * dot(along, v) + 0.0001); sum += (min(strandOf(along, base, a, v, l), base * 1.5 + 0.05) * light * light + base * (0.25 * dot(w, l) + 0.35) / PI * 2.0) * lcol[i] * fall * smoothstep(-0.45, 0.55, bare); continue; }
     if (soft > 0.0) { vec3 w = soft * 0.4 * pow(base / max(max(base.r, max(base.g, base.b)), 0.0001), vec3(1.4)); sum += diffuse / PI * 0.96 * lcol[i] * fall * (max((bare + w) / (1.0 + w), 0.0) - nl); }
     if (nl <= 0.0) continue;
     vec3 h = normalize(l + v);
@@ -148,7 +163,8 @@ void main() {
   vec3 around = (sky + 0.03) * mix(0.35, 1.0, up);
   vec3 seen = (sky + 0.22) * mix(0.15, 1.3, smoothstep(-0.4, 0.6, r.z));
   vec3 fr = f0 + (max(vec3(1.0 - rough_), f0) - f0) * pow(1.0 - nv, 5.0);
-  sum += diffuse * around + seen * fr * (1.0 - rough_ * 0.7);
+  if (hair) { float s_ = dot(along, v); sum += base * around * 0.75 + (seen * (0.03 + 0.25 * base)) * sqrt(max(0.0, 1.0 - s_ * s_)) * 0.4 * up; }
+  else sum += diffuse * around + seen * fr * (1.0 - rough_ * 0.7);
   sum += base * emit;
   if (mist > 0.0) {
     // In front of a day's sky the mist has the light of the sky's edge, that way.
@@ -157,7 +173,7 @@ void main() {
     sum = mix(far, sum, exp(-mist * length(to)));
   }
   // Glass lets what is behind it through, less at its edges, where it shines.
-  gl_FragColor = vec4(tone(sum) * light, mix(1.0, 0.22 + 0.6 * pow(1.0 - nv, 2.0), glass));
+  gl_FragColor = vec4(tone(sum) * light, faint > 0.5 ? clamp(there, 0.0, 1.0) : mix(1.0, 0.22 + 0.6 * pow(1.0 - nv, 2.0), glass));
 }`;
 
 // A day's sky behind everything, and rain and snow in front of what is further off: over the whole picture, `far` off.
@@ -282,7 +298,9 @@ export function geometryKey(o: SceneObject): string {
   // A join, a cut or letters are worked out in its own time: until its answer is in, what was drawn is asked for again.
   const solid = comesLater(o) ? `|${o.id}|${solidsVersion()}` : '';
   const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}${o.modifiers.some((m) => m.on !== false && IN_METRES.has(m.type)) ? o.scale.join() : ''}` : '';
-  return plainKey(o) + mods + solid;
+  // A made material lies on it at its real size.
+  const laid = o.material?.made ? `|laid ${o.material.made.metres} ${o.scale.join()}` : '';
+  return plainKey(o) + mods + solid + laid;
 }
 function plainKey(o: SceneObject): string {
   if (o.kind === 'mesh' && o.mesh) {
@@ -649,9 +667,14 @@ export class SceneRenderer {
       gl.uniform1f(u('soft'), mat.soft ?? 0);
       gl.uniform1i(u('skind'), surfaceNumber(mat));
       if (mat.surface) { const place = surfacePlace(o); gl.uniform3fv(u('other'), linear(hex(mat.surface.colour))); gl.uniform3fv(u('sbig'), place.slice(0, 3)); gl.uniform4fv(u('srow'), place.slice(4)); }
-      gl.uniform1f(u('bent'), g.rest && !o.copies ? 1 : 0);
+      gl.uniform1f(u('bent'), g.rest && !o.copies ? (o.hairOf ? 2 : 1) : 0);
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
+      // Hair's soft edges: each pixel's own samples are covered in part, which needs no order from back to front.
+      const strand = !!(o.hairOf || mat.strands), faint = strand && !!tex && lit && !over;
+      gl.uniform1f(u('strand'), strand ? 1 : 0); gl.uniform1f(u('faint'), faint ? 1 : 0);
+      if (faint) { gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.BLEND); gl.colorMask(true, true, true, false); }
       this.drawMesh(s.p, crowdFor(o), near(o, g, geometryKey(o)), null);
+      if (faint) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.enable(gl.BLEND); gl.colorMask(true, true, true, true); }
     }
     gl.colorMask(true, true, true, true);
     // Rain and snow, from the furthest to the nearest, each behind what is nearer. The Rendered look has its own.

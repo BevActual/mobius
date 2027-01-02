@@ -50,6 +50,31 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   rust. `size` is one of it in real metres (a brick 0.22, a board 0.14, a tile 0.15, a thread 0.004), `depth` 0 to 1 how
   deep it is felt, `along` the object's axis its grain runs. Set `metal` and `rough` too: polished marble 0.12, brick 0.85,
   brushed metal `metal` 1 and 0.32. Prefer a surface to a plain color for floors, walls, furniture and cloth.
+- **made** on a material is a lifelike one made by rule, with bumps and shine, at its real size; the whole material is then
+  `"material": {"made": {"from": "Mossy rock", "seed": 12}}`. Use it where things are looked at closely: walls, ground,
+  rocks, boards, cloth. `from` is a start: `Brick`, `Rock`, `Mossy rock`, `Layered rock`, `Gravel`, `Soil`, `Old boards`,
+  `Pine floor`, `Plaster`, `Rust`, `Chipped paint`, `Steel`, `Denim`, `Knitted wool`, `Linen`, `Fallen leaves`, `Dry mud`,
+  `Puddles`. Then only what differs: `metres` (it repeats after so many), `felt` (1; how strong its bumps are), `colours`
+  (four), `values` by name, each 0 to 1 unless in metres:
+  ground: `stones` (to 2), `largest stone` (m), `sharp`, `dry cracks`, `crumbs`, `uneven`; colors deep soil, top soil, stones, other stones.
+  rock: `broken`, `size of the pieces` (m), `layers`, `cracks`, `rough`; rock, lighter, edges, veins.
+  wood: `board width` (m), `rings` (m), `knots`, `weathered`, `gaps` (m), `boards differ`, `grain felt`, `polish`; wood, grain, other boards, weathered.
+  brick: `joints` (m), `joints set back` (m), `worn`, `bricks differ`, `rough`, `burnt`, `mortar smeared`; brick, other bricks, burnt, mortar.
+  plaster: `trowel marks`, `size of the strokes` (m), `grain`, `cracks`, `fallen off`, `stains`, `uneven`; plaster, other plaster, stains, underneath.
+  metal: `painted` (0 or 1), `chipped`, `rust`, `scratches`, `dents`, `brushed`, `polish`; metal, paint, dark rust, bright rust.
+  cloth: `thread` (m), `weave` (0 plain, 1 twill, 2 basket, 3 knitted), `loose`, `fuzz`, `wrinkles`, `threads differ`, `worn`; threads up, threads across, worn, unused.
+  `over` is what lies on it, lowest first: `[{"kind": "moss", "much": 0.4, "size": 0.4, "deep": 0.03, "colour": "#5c6128"}]`,
+  kinds `dirt`, `moss`, `wet` (water), `edges` (worn), `snow`, `leaves`. The person can change all of it in the material maker.
+  For what no start comes near, give `nodes` too, wired by you (`from` stays, as what it began as): each `{"id": "a", "kind":
+  "clouds", "x": 0, "y": 0, "values": {"Size": 0.3}, "colours": [], "wires": {"<input>": ["<node id>", "<its output>"]}}`, and one
+  of kind `material` at the end (inputs `all`, `colour`, `height`, `rough`, `metal`; value `How high` in m). Kinds, outputs after the arrow:
+  patterns `clouds` (Size, Detail, Ridges, Stretched) → v; `cells` (Size, Uneven) → edge, middle, own; `bricks` (Long, Tall, Joint,
+  Shifted, Rounded) → body, own, along; `stones` (Size, How many, Sharp) → height, own; `stripes` (Width, Soft, Run 0 to 2) → v, own;
+  `marks` (Length, Thick, How many, Every way) → v. Changes: `math` (a, b; Do 0 add, 1 take away, 2 times, 3 larger, 4 smaller) → v;
+  `levels` (a; Darkest at, Lightest at) → v; `bend` (a, by; How far) → v; `soften` (a; How wide) → v; `hollows` (a; How wide, Strong) → low, high.
+  Colors: `ramp` (a; First ends, Last begins; four colors by value) → v; `mix` (a, b, much; Do 0 mix, 1 times, 2 lighten) → v; `shift` (a; Lighter,
+  Stronger, Warmer) → v. Materials, → all, colour, height, rough, metal: the seven rules above; the six layers (a, much); `blend` (a, b, much);
+  `join` (colour, height, rough, metal; How high) → all. Space them 240 apart in x, in the order they are wired.
 - **soft** 0 to 1 on a material lets light into it: skin 0.2, wax 0.6, marble 0.3, milk 0.8. **relief** 0 to 1 raises the
   bright parts of its picture.
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
@@ -159,6 +184,22 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     "freckles": 0.4}`. Each `face` is any whole number and is always the same made-up face; two or three with their `share` are mixed. `skin` is 0
     (lightest) to 1 (darkest), every color between; set `tone` to go with it (`light` under 0.3, `tan` under 0.62, then `dark`). `strands` hair looks
     best on it: short hair is `long` 0.02, `hang` 0.2, `flat` 0.7. Keep a person's `real` as it is when asked for something else.
+    Its expression is `"express"`: a look by name (`smile`, `laugh`, `serious`, `angry`, `sad`, `surprised`, `afraid`, `disgusted`, `doubting`, `thinking`, `wink`,
+    `kiss`, `asleep`) or its own numbers, 0 to 1, those marked ± from -1: `{"smile": 0.4, "browsUp:l": 0.6, "eyesAcross": -0.5}`. ±`browsUp`, `browsInner`,
+    ±`eyesAcross` (its own left is +), ±`eyesUp`, ±`lids` (-1 closed), `squint`, `wrinkle`, ±`puff`, ±`smile`, `wide`, `dimple`, `upperLip`, `lowerLip`, `pucker`, `round`, `press`,
+    `rollIn`, ±`mouthAcross`, `open`, ±`jawAcross`, `jawOut`, `chin`, `tongue`; `:l` or `:r` after a name for one side.
+    Hair elsewhere grows strand by strand too: `"grows": {"beard": {"much": 0.7, "long": 0.015, "curl": 0.3, "cut": "full"}, "moustache": {"much": 0.6, "long": 0.011},
+    "chest": {...}, "arms": {...}, "legs": {...}}`: `much` 0 to 1, `long` in metres, `colour` the head's when left out; a beard's `cut`: `full`, `chin`, `jaw`, `sides`.
+    Its skin, each 0 to 1 with 0.5 as most are: `red`, `pores`, `oil` (how it shines), `tired` (dark under the eyes), `moles`; and `stubble`, 0 to 1.
+    `makeup` on a real head: `{"lips": {"colour": "#9e2b33", "much": 0.7, "gloss": 0.3}, "lids": {...}, "line": {...}, "cheeks": {...}}`, and polish
+    `"nails": {"colour": "#a3182d", "much": 1}`. `marks` are what is on the skin, at a place by name, `size` across in metres, `turn` in degrees:
+    `"marks": [{"kind": "scar", "at": "left cheek", "size": 0.04, "turn": 40}, {"kind": "tattoo", "at": "right forearm", "what": "rose", "size": 0.1}]`.
+    Kinds: `mole`, `birthmark`, `bruise`, `scar` (`what`: `thin`, `raised`, `stitched`, `burn`) and `tattoo` (`what`: `rose`, `swallow`, `anchor`,
+    `compass`, `mandala`, `moon`, `sun`, `mountains`, `wave`, `feather`, `branch`, `heart`, `snake`, `arrow`, and round a limb `lines`, `band`, `knot`;
+    or `"words": "Always"`). Places on the face: `forehead`, `nose`, `chin`, and `left` or `right` with `cheek`, `cheekbone`, `temple`, `eyebrow`, `jaw`,
+    `side of the lip`. On the body: `chest`, `belly`, `upper back`, `lower back`, `back of the neck`, and `left` or `right` with `chest`, `shoulder`,
+    `shoulder blade`, `ribs`, `side of the neck`, `upper arm`, `inner arm`, `forearm`, `inner forearm`, `wrist`, `hand`, `thigh`, `outer thigh`, `shin`,
+    `calf`, `ankle`, `foot`. What clothes cover is not seen. Keep `at` as numbers and `lines` where they are: someone placed or drew those by hand.
   - `face` has features from -1 to 1: `noseWide`, `noseLong`, `noseOut`, `noseHump`, `bridgeWide`, `noseCurve`, `noseTip`, `noseTipWide`, `nostrils`,
     `noseHigh`, `mouthWide`, `lips`, `upperLip`, `lowerLip`, `cupidsBow`, `mouthCorners`, `mouthHigh`, `mouthOut`, `laughLines`, `chinLong`, `chinWide`,
     `chinOut`, `chinCleft`, `jaw`, `jawOut`, `jawDrop`, `cheeks`, `cheekBones`, `cheeksHigh`, `cheeksHollow`, `headWide`, `headLong`, `headDeep`,
@@ -169,6 +210,11 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     `wrists`, `handsBig`, `fingersLong`, `fingersThick`, `thighLong`, `shinLong`, `thighMuscle`, `thighThick`, `knees`, `calfMuscle`, `calfThick`,
     `legsBow`, `ankles`, `feetBig`, `feetWide`, `neckLong`, `neckThick`, `doubleChin`. Start with `weight` and `muscle`; use these for what they
     can't say. Arms, hands, legs, feet, eyes, cheeks and ears can differ by side: `"handsBig:l": 0.4` is the left alone.
+  - A lifelike person (one with `real`) talks in an animation with `"says": [{"words": "Hello, my friend.", "start": 10}]` beside `moves`: the mouth
+    shapes come from the words, written as they sound in English (write a number or a short form out). `start` is a frame; leave `end` out for an
+    ordinary pace; lines must not overlap. `much` (0.1 to 2, 1 usual) is how far the mouth goes. There is no sound. The face changes with
+    `"looks": [{"frame": 1, "look": "serious"}, {"frame": 60, "look": "smile"}]`: each is a look by name or sliders as in `express`, and stays until the
+    next. It blinks and looks about a little by itself, unless `"lively": false`. Use the move `talk` with it, and make the animation long enough.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the

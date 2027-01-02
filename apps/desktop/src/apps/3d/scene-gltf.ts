@@ -10,8 +10,10 @@
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import type { Baked } from './scene-bake';
-import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, skeleton, rigOf, type Character } from './scene-character';
+import { LOCKS, lighterHair } from './scene-hair';
+import { BONE_NAMES, BONE_ON, headBone, characterAt, jointsNamed, skeleton, rigOf, type Character } from './scene-character';
 import { gameMoves, type ForGame } from './scene-game';
+import { eyesApart, faceShapes, hairRig, type FaceShape } from './scene-game-face';
 import { lighterShape } from './scene-lighter';
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
@@ -69,6 +71,16 @@ export function turnFromLook(d: Vec3): Vec3 {
 // ---- Out ----
 
 interface Writer { bin: number[][]; offset: number; bufferViews: unknown[]; accessors: unknown[] }
+/** Numbers for each corner of which most are nothing: only the others are written. */
+function addSparse(w: Writer, v: Float32Array, minmax: boolean): number {
+  const at: number[] = [], min = [0, 0, 0], max = [0, 0, 0], n = v.length / 3;
+  for (let i = 0; i < n; i++) if (Math.abs(v[i * 3]!) + Math.abs(v[i * 3 + 1]!) + Math.abs(v[i * 3 + 2]!) > (minmax ? 2e-5 : 0.004)) at.push(i);
+  if (!at.length) at.push(0);
+  const values = new Float32Array(at.length * 3); at.forEach((i, j) => { values.set(toGl([v[i * 3]!, v[i * 3 + 1]!, v[i * 3 + 2]!]), j * 3); for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, values[j * 3 + k]!); max[k] = Math.max(max[k]!, values[j * 3 + k]!); } });
+  const view = (data: Float32Array | Uint32Array) => { addData(w, data, 'SCALAR', null); w.accessors.pop(); return w.bufferViews.length - 1; };
+  w.accessors.push({ componentType: 5126, count: n, type: 'VEC3', ...(minmax ? { min, max } : {}), sparse: { count: at.length, indices: { bufferView: view(Uint32Array.from(at)), componentType: 5125 }, values: { bufferView: view(values) } } });
+  return w.accessors.length - 1;
+}
 function addUvs(w: Writer, uvs: Float32Array): number {
   const at = addData(w, uvs, 'SCALAR', 34962);
   Object.assign(w.accessors[at] as object, { count: uvs.length / 2, type: 'VEC2' });
@@ -215,7 +227,8 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   }
   for (let o of doc.objects) {
     if (o.hidden) continue;
-    const person = o.group ? people.find((p) => p.c.name === o.group) : undefined, rig = person ? rigOf(person.c.joints, o) : null;
+    const from = o;
+    const of = o.group ?? (o.hairOf && doc.objects.find((x) => x.id === o.hairOf)?.group), person = of ? people.find((p) => p.c.name === of) : undefined, rig = person ? (o.hairOf ? hairRig(o, doc.objects) : rigOf(person.c.joints, o)) : null;
     if (person && rig && 'bone' in rig) {
       const f = person.from[rig.bone]!;
       o = { ...o, at: [o.at[0] - f[0], o.at[1] - f[1], o.at[2] - f[2]] };
@@ -245,7 +258,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       let material = materialOf.get(key);
       const texture = mat.texture ? textureFor(mat.texture) : null, bumps = mat.bumps ? textureFor(mat.bumps) : null, shine = mat.shine ? textureFor(mat.shine) : null;
       if (material === undefined) {
-        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), ...(paint?.normal ? { normalTexture: { index: painted(`${o.name} relief`, paint.normal) } } : bumps !== null && !paint ? { normalTexture: { index: bumps } } : {}),
+        materials.push({ name: mat.texture === LOCKS ? o.name : `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: mat.texture === LOCKS ? 0.35 : 0.5, doubleSided: true } : {}), ...(paint?.normal ? { normalTexture: { index: painted(`${o.name} relief`, paint.normal) } } : bumps !== null && !paint ? { normalTexture: { index: bumps } } : {}),
           pbrMetallicRoughness: paint ? { baseColorTexture: { index: painted(`${o.name} color`, paint.colour) }, metallicRoughnessTexture: { index: painted(`${o.name} finish`, paint.finish) } } : { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}), ...(shine !== null ? { metallicRoughnessTexture: { index: shine } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
           ...(mat.emit ? { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } : {}),
           ...(mat.glass ? { KHR_materials_transmission: { transmissionFactor: mat.glass }, KHR_materials_volume: { thicknessFactor: 1 } } : {}),
@@ -255,21 +268,26 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         materialOf.set(key, material);
       }
       if (mesh === undefined || (meshes[mesh] as { primitives: { material: number }[] }).primitives[0]!.material !== material) {
-        const holds = rig && 'holds' in rig ? rig.holds : null, uvs = texture !== null || bumps !== null || shine !== null || !!paint;
-        const write = (g: Geometry, more: object) => {
-          const p = new Float32Array(g.positions.length), n = new Float32Array(g.normals.length);
-          for (let i = 0; i < p.length; i += 3) {
-            p.set(toGl([g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]), i);
-            n.set(toGl([g.normals[i]!, g.normals[i + 1]!, g.normals[i + 2]!]), i);
+        const eyes = person ? eyesApart(from, g) : null, holds = rig && 'holds' in rig && !eyes ? rig.holds : null, uvs = texture !== null || bumps !== null || shine !== null || !!paint;
+        const write = (g: Geometry, more: object, faced?: FaceShape[]) => {
+          const less = game && o.hairOf && person ? lighterHair(g) : null, was = (i: number) => (less ? less.keeps[i]! : i) * 3, count = less ? less.keeps.length : g.positions.length / 3, kept = (from: Float32Array, wide: number): Float32Array => (less ? Float32Array.from({ length: count * wide }, (_, i) => from[less.keeps[Math.floor(i / wide)]! * wide + (i % wide)]!) : from);
+          const p = new Float32Array(count * 3), n = new Float32Array(count * 3);
+          for (let to = 0; to < p.length; to += 3) {
+            const i = was(to / 3);
+            p.set(toGl([g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]), to);
+            // Hair's say how much light reaches it by their length: a file's are one long.
+            const a = g.normals[i]!, b = g.normals[i + 1]!, c = g.normals[i + 2]!, l = o.hairOf ? Math.hypot(a, b, c) || 1 : 1;
+            n.set(toGl([a / l, b / l, c / l]), to);
           }
-          const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, Uint32Array.from(g.indices), 'SCALAR', 34963);
+          const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, less?.indices ?? Uint32Array.from(g.indices), 'SCALAR', 34963);
           const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
-          if (uvs) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
+          if (uvs) attributes.TEXCOORD_0 = addUvs(w, kept(withUvs(g).uvs!, 2));
           if (holds) {
             const js: number[] = [], ws: number[] = [];
-            for (let i = 0; i < g.positions.length; i += 3) {
+            for (let c = 0; c < count; c++) {
+              const i = was(c);
               // A person's fingers hang on the hand here: a bone holds a corner once, with all that they hold of it.
-              const h = holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!), each = new Map<number, number>();
+              const h = holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!, i / 3), each = new Map<number, number>();
               h.bones.forEach((b, k) => { if (h.holds[k]) each.set(b, (each.get(b) ?? 0) + h.holds[k]!); });
               const had = [...each];
               for (let k = 0; k < 4; k++) { js.push(had[k]?.[0] ?? 0); ws.push(had[k]?.[1] ?? 0); }
@@ -277,11 +295,18 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
             attributes.JOINTS_0 = addJoints(w, js);
             attributes.WEIGHTS_0 = addData(w, new Float32Array(ws), 'VEC4', 34962);
           }
-          meshes.push({ name: KIND_NAMES[o.kind], primitives: [{ attributes, indices: idx, material }], ...more });
+          const targets = faced?.map((s) => ({ POSITION: addSparse(w, kept(s.at, 3), true), ...(s.ways ? { NORMAL: addSparse(w, kept(s.ways, 3), false) } : {}) }));
+          meshes.push({ name: KIND_NAMES[o.kind], primitives: [{ attributes, indices: idx, material, ...(targets?.length ? { targets } : {}) }], ...(targets?.length ? { extras: { targetNames: faced!.map((s) => s.name) } } : {}), ...more });
         };
+        // Each eye turns by itself, about the middle of its ball, under the head.
+        if (eyes && person) {
+          const head = nodes[person.first + headBone] as { children?: number[] }, f = person.from[headBone]!;
+          for (const e of eyes) { write(e.shape, {}); nodes.push({ name: e.name, translation: toGl([e.at[0] - f[0], e.at[1] - f[1], e.at[2] - f[2]]), mesh: meshes.length - 1 }); head.children = [...(head.children ?? []), nodes.length - 1]; }
+          continue;
+        }
         // A copy for far away is a mesh no node shows; the one it stands in for says which (`extras.lighter`).
-        const light = game?.lighter ? lighterShape(uvs ? withUvs(g) : g, game.lighter, uvs) : null;
-        write(g, light ? { extras: { lighter: meshes.length + 1 } } : {});
+        const faced = game && person ? faceShapes(from, g, doc.objects) : [], light = game?.lighter && !o.hairOf ? lighterShape(uvs ? withUvs(g) : g, game.lighter, uvs) : null;
+        write(g, light ? { extras: { lighter: meshes.length + 1, ...(faced.length ? { targetNames: faced.map((s) => s.name) } : {}) } } : {}, faced);
         if (light) write(light, {});
         mesh = meshes.length - (light ? 2 : 1);
         meshOf.set(g, mesh);
@@ -298,8 +323,8 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
     }
     nodes.push(node);
     if (person && rig && 'bone' in rig) { const bone = nodes[person.first + rig.bone] as { children?: number[] }; bone.children = [...(bone.children ?? []), nodes.length - 1]; continue; }
-    const beside = o.group ? groups.get(o.group) : top;
-    if (beside) beside.push(nodes.length - 1); else groups.set(o.group!, [nodes.length - 1]);
+    const beside = of ? groups.get(of) : top;
+    if (beside) beside.push(nodes.length - 1); else groups.set(of!, [nodes.length - 1]);
   }
   for (const [group, children] of groups) { nodes.push({ name: group, children }); top.push(nodes.length - 1); }
   const moving = game ? [] : people.filter(({ c }) => c.moves.length || c.poses.length || c.watch);

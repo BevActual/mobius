@@ -7,6 +7,7 @@
  * tiles wait until the card is done with the last ones and are sized to take a few milliseconds.
  */
 import type { Vec3 } from './scene-format';
+import { STRAND_GLSL } from './scene-strand';
 import { surfaceGlsl } from './scene-surface';
 import { FALLING_GLSL, LAYERS } from './scene-falling';
 import { DEPTH, MAT, ROW, SKY, TOP, type Traced } from './scene-trace';
@@ -135,27 +136,10 @@ vec3 shares(Stuff m, float nv) {
   d = m.metal > 0.999 || m.body < 0.5 ? 0.0 : max(d, 0.05);
   return vec3(c, s, d) / (c + s + d);
 }
-float bell(float x, float w) { return exp(-0.5 * x * x / (w * w)) / (2.50662827 * w); }
-/**
- * A strand of hair (after Marschner, in Karis's short form): a white glint off its outside, light that goes through it
- * and shines behind, and a second glint in its own color from inside, each a little further along it; and what is
- * thrown about among its neighbors. The angle is counted in.
- */
-vec3 strandOf(Stuff m, vec3 v, vec3 l) {
-  float sv = dot(m.along, v), sl = dot(m.along, l), cd = cos(0.5 * abs(asin(clamp(sl, -1.0, 1.0)) - asin(clamp(sv, -1.0, 1.0)))), s = sv + sl, r2 = m.a, k = 0.035;
-  vec3 lp = l - sl * m.along, vp = v - sv * m.along; float cp = dot(lp, vp) / sqrt(dot(lp, lp) * dot(vp, vp) + 1e-4), half_ = sqrt(clamp(0.5 + 0.5 * cp, 0.0, 1.0));
-  vec3 tint = clamp(m.base, 0.002, 1.0); float f = 0.046 + 0.954 * p5(1.0 - sqrt(clamp(0.5 + 0.5 * dot(v, l), 0.0, 1.0)));
-  vec3 sum = vec3(bell(s + 2.0 * k, max(r2, 0.05)) * 0.25 * half_ * f * 1.41421356);
-  float g = 0.046 + 0.954 * p5(1.0 - cd * 0.5);
-  sum += bell(s - k, max(r2 * 0.5, 0.04)) * exp(-3.65 * cp - 3.98) * (1.0 - g) * (1.0 - g) * pow(tint, vec3(0.5 / max(cd, 0.2)));
-  sum += bell(s - 4.0 * k, max(r2 * 2.0, 0.08)) * exp(17.0 * cp - 16.78) * (1.0 - g) * (1.0 - g) * g * pow(tint, vec3(0.8 / max(cd, 0.2)));
-  vec3 near = normalize(v - m.along * sv + 1e-4);
-  return sum + m.base * max(0.0, 0.25 * dot(near, l) + 0.25) / PI * 1.5;
-}
-/** How much of the light from l goes to v (the angle counted in), and how likely l would be picked. */
+${STRAND_GLSL}/** How much of the light from l goes to v (the angle counted in), and how likely l would be picked. */
 vec3 passed(Stuff m, vec3 n, vec3 v, vec3 l, vec3 share, out float pdf) {
   float nv = max(dot(n, v), 1e-4), nl = dot(n, l);
-  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return strandOf(m, v, l); }
+  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return strandOf(m.along, m.base, m.a, v, l); }
   pdf = 0.0;
   if (nl <= 0.0) return vec3(0.0);
   vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
@@ -583,7 +567,7 @@ export class SceneTracer {
   setPictures(images: readonly (CanvasImageSource | null)[], holes: readonly boolean[] = []) {
     const gl = this.gl, n = Math.max(1, Math.min(images.length, 32)), c = document.createElement('canvas');
     // As fine as the finest of them: a face needs 2048, a card that is short of room gets no more than 32 at 1024.
-    const fine = Math.max(0, ...images.map((im) => (im instanceof HTMLImageElement ? im.naturalWidth : 0))), N = fine > 1024 && n <= 16 ? 2048 : 1024;
+    const fine = Math.max(0, ...images.map((im) => (im instanceof HTMLImageElement ? im.naturalWidth : im instanceof OffscreenCanvas ? im.width : 0))), N = fine > 1024 && n <= 16 ? 2048 : 1024;
     c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true })!;
     this.pictures ??= gl.createTexture()!;

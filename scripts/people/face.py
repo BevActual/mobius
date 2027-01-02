@@ -130,6 +130,9 @@ go_i = np.where((base[:, 2] > -9) & (REF[:, 2] > NECK[0] - .01) & (np.linalg.nor
 d, k = cKDTree(W[out]).query(REF[go_i], k=6); w = 1 / (d + .002) ** 2; w /= w.sum(1, keepdims=True); oi = np.where(out)[0]
 cover = np.zeros(len(base)); cover[go_i] = (own[oi][k] * w).sum(1)
 hide = used[(cover[used] > .25) & (REF[used, 2] > NECK[0])]
+# Where both are there, the body goes in a little under the face, so that only one of them is seen: from the face's own edge up.
+kept = Q[keep[Q].all(1)]; edges, often = np.unique(np.sort(np.concatenate([kept[:, [a, (a + 1) % 4]] for a in range(4)]), 1), axis=0, return_counts=True); rim = np.unique(edges[often == 1]); rim = rim[AT[rim, 2] < .55]
+sink = used[(REF[used, 2] > NECK[0] - .03) & (cKDTree(AT[np.unique(kept)]).query(REF[used])[0] < .016)]; sink = np.union1d(hide, sink[REF[sink, 2] > AT[rim[cKDTree(AT[rim, :2]).query(REF[sink, :2])[1]], 2] + .002])
 
 if not PICTURES:
     f = Write()
@@ -137,7 +140,7 @@ if not PICTURES:
     f.add('at', AT, 'f32'); f.add('ref', held, 'u16'); f.add('part', share, 'f32'); f.add('near', ref, 'u16'); f.add('nearPart', part, 'f32')
     for i, (who, by) in enumerate(WHOLE): f.add(f'whole{i}', np.where(who)[0], 'u16'); f.add(f'by{i}', by, 'u16')
     f.add('own', np.round(own * 255), 'u8')
-    f.add('go', go_i, 'u16'); f.add('goRef', oi[k[:, :3]], 'u16'); f.add('goPart', (w[:, :3] / w[:, :3].sum(1, keepdims=True)) * cover[go_i][:, None], 'f32'); f.add('hide', hide, 'u16')
+    f.add('go', go_i, 'u16'); f.add('goRef', oi[k[:, :3]], 'u16'); f.add('goPart', (w[:, :3] / w[:, :3].sum(1, keepdims=True)) * cover[go_i][:, None], 'f32'); f.add('hide', hide, 'u16'); f.add('sink', sink, 'u16')
     # Who it is: 126 numbers, the first matter most. The small ones are kept in bytes.
     I = Z['vertex_identity_basis']; f.head['who'] = []
     for i in range(100):
@@ -155,16 +158,17 @@ if not PICTURES:
                 c.append(seen[key])
             tri += [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]
         f.add(f'{name}.of', of, 'u16'); f.add(f'{name}.uv', uvs, 'f32'); f.add(f'{name}.tri', tri, 'u32'); print(name, len(of), len(tri))
-    pick = keep[Q].all(1); part_of('face', Q[pick], UV[pick])
+    sock = (group('mouth_sock') > .5)[Q].all(1); pick = keep[Q].all(1) & ~sock; part_of('face', Q[pick], UV[pick])
     # The eyes: the clear outside, with the picture laid on it from the front, the iris where the iris is.
     ex = (group('eye_exteriors') > .5)[Q].all(1); eye = np.zeros((N, 2)); iris = group('irises') > .5; f.head['eyes'] = []
     for s in ('left_eye', 'right_eye'):
         m = group(s) > .5; c = T[m & iris].mean(0); r = np.abs(T[m & iris] - c)[:, 0].max() / 1.13; eye[m] = (T[m] - c)[:, :2] * (5.55 / 26 / r) + .5
         e = W[m & (group('scleras') > .5)]; f.head['eyes'].append([int(np.where(m)[0][np.argmin(X[m, 1])]), [int(v) for v in np.where(m)[0][[0, -1]]]])
     part_of('eyes', Q[ex], eye[Q[ex]])
-    # Inside the mouth one picture of three colors: teeth, gums, tongue.
-    of_ = np.select([group(n)[Q].mean(1) > .5 for n in ('teeth', 'gums', 'tongue')], [0, 1, 2], -1); of_[skin[Q].all(1)] = -1; inside = of_ >= 0
-    part_of('mouth', Q[inside], np.repeat(np.stack([(of_[inside] + .5) / 3, np.full(inside.sum(), .5)], 1)[:, None], 4, 1))
+    # Inside the mouth one picture of three colors: teeth, gums, tongue. Darker the further in, where the lips keep the light out.
+    deep = np.clip((T[group('teeth') > .5][:, 2].max() - T[:, 2]) * 1000 / 40, .02, .98)
+    of_ = np.select([group(n)[Q].mean(1) > .5 for n in ('teeth', 'gums', 'tongue')], [0, 1, 2], -1); of_[skin[Q].all(1)] = -1; of_[sock] = 1; inside = of_ >= 0
+    part_of('mouth', Q[inside], np.stack([np.repeat((of_[inside, None] + .5) / 3, 4, 1), deep[Q[inside]]], 2))
 
 # ---- Places on a face, in millimetres of the head's own space. ----
 mm = T * 1000; ax = np.abs(mm[:, 0]); tx, ty, tz = mm.T
@@ -186,7 +190,7 @@ if not PICTURES:
         off = np.stack([p - side * w, p + side * w], 2) - root[:, None, None]
         strands['ref'].append(ET[t]); strands['part'].append(b); strands['off'].append(off.reshape(len(root), -1)); return len(root)
     wide = np.interp(ax, [8, 13, 30, 46, 59], [2.5, 4.2, 4.0, 2.8, 1.0]) * .9; thick_ = np.exp(-((ty - brow(None)) / wide) ** 4) * ss(8, 12, ax) * (1 - ss(56, 61, ax)) * (tz > 60)
-    t, b, r, n_, m = roots(900, thick_ * out); a0, s_ = np.abs(m[:, 0]), np.sign(m[:, 0]); up = np.interp(a0, [9, 18, 40, 58], [1.1, .55, .1, -.35]) + (brow(a0) - m[:, 1]) * .13; j = rng.normal(size=(len(r), 3)) * .1
+    t, b, r, n_, m = roots(1700, thick_ * out); a0, s_ = np.abs(m[:, 0]), np.sign(m[:, 0]); up = np.interp(a0, [9, 18, 40, 58], [1.1, .55, .1, -.35]) + (brow(a0) - m[:, 1]) * .13; j = rng.normal(size=(len(r), 3)) * .1
     brows = grow(t, b, r, lambda u: n_ * (.35 - .2 * u) + np.c_[s_ * .9, .15 + 0 * s_, up] + j, rng.uniform(.005, .009, len(r)), rng.uniform(.00004, .000065, len(r)))
     # Lashes: along the lids' edge, where the skin turns in to the eye.
     so = group('eye_sockets') > .5; rim = np.unique(Q[(so[Q].sum(1) > 0) & (so[Q].sum(1) < 4)]); rim = rim[so[rim] & (tz[rim] > 95)]; tree = cKDTree(X[ET].mean(1)); lash = 0
@@ -260,7 +264,26 @@ def faced(h, name):
     save(name, [(-gu / l)[here] * .5 + .5, (gv / l)[here] * .5 + .5, (1 / l)[here] * .5 + .5], 86)
 faced(young, 'face-bumps'); faced(aged, 'face-bumps-old')
 save('face-shine', [np.ones(len(P)), ramp(noise(P, 2.4, 3), .3, .7, .42, .58) - .11 * oil - .10 * to(lips), np.zeros(len(P))], 80, 1024)
-Image.fromarray(np.array([[[205, 196, 180]] * 8 + [[176, 104, 96]] * 8 + [[178, 108, 100]] * 8] * 8, np.uint8)).save(OUT / 'face-mouth.webp', lossless=True)
+
+# ---- Where makeup goes: the lids, a line along the lashes, the cheeks. And where hair may grow, face and body, corner by corner. ----
+sock = group('eye_sockets') > .5; edge = np.unique(np.concatenate([EDGE[out[EDGE[:, 0]] & sock[EDGE[:, 1]], 0], EDGE[out[EDGE[:, 1]] & sock[EDGE[:, 0]], 1]])); line, lids_ = np.zeros(N), np.zeros(N)
+for s in (-1, 1):
+    e = edge[tx[edge] * s > 0]; o = np.argsort(ax[e]); e = e[o]; mid = np.interp(ax, [ax[e].min(), ax[e].max()], [ty[e[0]], ty[e[-1]]]); d_ = cKDTree(mm[e]).query(mm)[0]; here_ = (tx * s > 0) & out & (tz > 40); high = ss(-1.5, 1.5, ty - mid)
+    line = np.maximum(line, here_ * np.clip(1.25 - d_ / 1.9, 0, 1) * (.35 + .65 * high)); lids_ = np.maximum(lids_, here_ * high * ss(17, 2, d_) * ss(4, -3, ty - brow(None) + 4))
+save('face-paint', [to(lids_), to(line), to(np.clip(both([47, 268, 90], [17, 11, 34]) + .8 * both([60, 280, 70], [14, 11, 34]), 0, 1))], 84, 1024)
+side = np.clip(both([69, 268, 30], [14, 26, 15]), 0, 1); f = Write(); lip_gap = np.clip(1 - 1.6 * even(lips, 1), 0, 1)
+f.add('beard', np.round(np.clip(ss(.28, .62, beard + .9 * side) * (1 - .97 * both([13, 222, 118], [5, 6, 20])), 0, 1) * lip_gap * out * (1 - ears) * ss(188, 200, ty + .25 * np.clip(tz - 40, -60, 40)) * 255), 'u8')
+f.add('moustache', np.round(ss(.3, .6, np.clip(blob([0, 249, 125], [28, 7, 22]), 0, 1)) * lip_gap * out * 255), 'u8')
+b = REF; bx = np.abs(b[:, 0]); bone = [x['name'] for x in body.head['bones']]; B_, H_ = body('bone').reshape(-1, 4), body('hold').reshape(-1, 4).astype(float); H_ /= np.maximum(H_.sum(1, keepdims=True), 1e-9)
+on = lambda *names: (H_ * np.isin(B_, [bone.index(f'{n}_{s}') for n in names for s in 'lr'])).sum(1)
+bn = normals(b, MT)
+f.add('arms', np.round(np.clip(on('lowerarm') * (.45 + .55 * ss(-.5, .5, bn[:, 1] + bn[:, 2])) + .35 * on('upperarm') * ss(-.2, .6, bn[:, 1] + bn[:, 2]) + .25 * on('hand') * ss(.1, .7, bn[:, 2]), 0, 1) * 255), 'u8')
+f.add('legs', np.round(np.clip(on('calf') + .6 * on('thigh') * ss(.05, -.25, b[:, 2] - .08), 0, 1) * 255), 'u8')
+f.add('chest', np.round(np.clip(np.exp(-((bx - .07) / .055) ** 2 - ((b[:, 2] - .27) / .07) ** 2) + .8 * np.exp(-(bx / .03) ** 2) * ss(-.10, 0, b[:, 2]) * ss(.30, .2, b[:, 2]), 0, 1) * (bn[:, 1] < -.2) * 255), 'u8')
+f.write(OUT / 'grows.bin')
+far = np.linspace(40, 0, 64)[:, None, None]; reach_ = .06 + .94 / (1 + (np.maximum(far - 3, 0) / 11) ** 2)
+Image.fromarray(np.round(np.repeat(np.array([[205, 196, 180], [176, 104, 96], [178, 108, 100]], float), 8, 0)[None] * reach_ ** (1 / 2.2)).astype(np.uint8)).save(OUT / 'face-mouth.webp', lossless=True)
+dull = np.clip(.36 + .64 * (far[:, 0] - 4) / 14, .36, 1); Image.fromarray(np.round(np.stack([np.full_like(dull, 255), dull * 255, dull * 0], 2)).astype(np.uint8).repeat(8, 1)).save(OUT / 'face-mouth-shine.webp', lossless=True)
 
 # ---- The eyes' pictures, 26 mm across, from the front: the iris in its colors, the white and its veins. ----
 import random

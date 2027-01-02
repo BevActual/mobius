@@ -3,10 +3,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { posedScene } from './scene-anim';
 import { parseScene, writeScene, type SceneObject, type Vec3 } from './scene-format';
 import { readMoves, setMoves } from './scene-moves';
-import { MOODS, NEW_PERSON, PARTS, STARTERS, WORN, bodyFor, dressed, newPerson, readPerson, setPart, sharesOf, startFrom, withPerson, type Person } from './scene-people';
+import { withHair } from './scene-hair';
+import { MOODS, NEW_PERSON, PARTS, STARTERS, WORN, bodyFor, dressed, newPerson, pulledPerson, pullsAt, readPerson, setPart, sharesOf, startFrom, withPerson, type Person } from './scene-people';
 
 const file = (name: string) => { const b = readFileSync(new URL(`../../assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-beforeAll(() => { for (const name of ['body', 'face', 'shapes', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
+beforeAll(() => { for (const name of ['body', 'face', 'shapes', 'grows', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
 
 const scene = (person: unknown, more: Record<string, unknown> = {}) => JSON.stringify({ version: 1, objects: [], animation: { fps: 24, start: 1, end: 96 }, characters: [{ name: 'Ada', person, at: [1, 2, 0], ...more }] });
 const reach = (o: SceneObject, k: 0 | 1 | 2): [number, number] => { let lo = Infinity, hi = -Infinity; const P = o.mesh!.positions; for (let i = k; i < P.length; i += 3) { lo = Math.min(lo, P[i]!); hi = Math.max(hi, P[i]!); } return [lo, hi]; };
@@ -94,7 +95,20 @@ const I = body.parts.get('body')!.mesh.indices, spots: Vec3[] = [];
       for (let t = 0; t < I.length; t += 3) { if (Math.abs(skin[I[t]! * 3 + 2]! - low) > 0.08) continue; for (let u = 0; u <= 5; u++) for (let v = 0; u + v <= 5; v++) spots.push([0, 1, 2].map((k) => (skin[I[t]! * 3 + k]! * (5 - u - v) + skin[I[t + 1]! * 3 + k]! * u + skin[I[t + 2]! * 3 + k]! * v) / 5) as Vec3); }
       for (let i = 0; i < P.length; i += 3) if (P[i + 2]! < low + 0.01) expect(Math.min(...spots.map((q) => Math.hypot(P[i]! - q[0], P[i + 1]! - q[1], P[i + 2]! - q[2]))), s.name).toBeLessThan(0.008);
     }
-  });
+  }, 20_000);
+  it('grow a beard on the chin and hair on the arms, strand by strand, and none under their clothes', () => {
+    const man = readPerson({ ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: ['tee', 'trousers'] })!, with_ = (grows: object) => readPerson({ ...man, real: { ...man.real!, grows } })!;
+    expect(with_({ beard: { much: 2, cut: 'chin', long: 9 }, moustache: { much: 0 }, chest: 'yes', wings: {} }).real!.grows).toEqual({ beard: { much: 1, long: 0.3, curl: 0.25, cut: 'chin' } });
+    const strands = (grows: object, id: string) => withHair(parseScene(scene(with_(grows))), 0, null).objects.filter((o) => o.id.includes(`/${id}`));
+    const wide = (os: SceneObject[]) => { const all = os.map((o) => reach(o, 0)); return Math.max(...all.map((r) => r[1])) - Math.min(...all.map((r) => r[0])); };
+    const full = strands({ beard: { much: 0.3 } }, 'beard'), chin = strands({ beard: { much: 0.3, cut: 'chin' } }, 'beard');
+    expect(full.length).toBe(3); expect(wide(full)).toBeGreaterThan(0.09); expect(wide(chin)).toBeLessThan(0.075);
+    expect(Math.min(...full.map((o) => reach(o, 2)[0]))).toBeGreaterThan(man.height * 0.75);
+    expect(wide(strands({ arms: { much: 0.3 } }, 'arms'))).toBeGreaterThan(0.5);
+    // At the ankles, where the trousers end, and not along the legs in them.
+    const heights = strands({ legs: { much: 0.3 } }, 'legs').flatMap((o) => Array.from(o.mesh!.positions).filter((_, i) => i % 3 === 2));
+    expect(heights.some((z) => z < 0.15)).toBe(true); expect(heights.some((z) => z > 0.45 && z < 0.6)).toBe(false);
+  }, 20_000);
   it('keep a lifelike face as a few numbers, a mix of faces among them', () => {
     const doc = parseScene(scene({ sex: 0, real: { faces: [14, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 }, wear: ['tee'] })), text = writeScene(doc);
     expect(JSON.parse(text)).toMatchObject({ characters: [{ person: { real: { faces: [{ face: 14, share: 1 }, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 } } }] });
@@ -105,4 +119,25 @@ const I = body.parts.get('body')!.mesh.indices, spots: Vec3[] = [];
     for (let i = 0; i < a.length; i += 997) expect(half[i]!).toBeCloseTo((a[i]! + b[i]!) / 2, 2);
     expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))).toBeGreaterThan(0.005);
   });
+});
+
+describe('a person pulled at by hand', () => {
+  const who = startFrom(NEW_PERSON, STARTERS[0]!.person), at = (p: Person, part: string, c: number) => { const P = bodyFor(p)!.parts.get(part)!.mesh.positions; return [0, 1, 2].map((k) => P[c * 3 + k]!) as unknown as Vec3; };
+  const spot = (part: string, far: (v: Vec3) => number) => { const P = bodyFor(who)!.parts.get(part)!.mesh.positions; let best = 0, most = -Infinity; for (let i = 0; i < P.length / 3; i++) { const f = far([P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!]); if (f > most) { most = f; best = i; } } return best; };
+  it('goes where the hand does, with the sliders of that place', () => {
+    const top = Math.max(...Array.from(bodyFor(who)!.parts.get('face')!.mesh.positions).filter((_, i) => i % 3 === 2));
+    const tip = spot('face', ([x, y, z]) => (Math.abs(x) < 0.01 && z > top - 0.2 && z < top - 0.06 ? -y : -9)), pulls = pullsAt(who, 'face', tip), next = pulledPerson(who, pulls, [0, -0.006, 0]), a = at(who, 'face', tip), b = at(next, 'face', tip);
+    expect(a[1] - b[1]).toBeGreaterThan(0.003); expect(a[1] - b[1]).toBeLessThan(0.009);
+    const most = Object.entries(next.face ?? {}).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 2).map(([k]) => k);
+    expect(Object.keys(PARTS.nose!.has)).toEqual(expect.arrayContaining(most));
+    expect(next.build).toEqual(who.build);
+  });
+  it('widens the hips on both sides, or one arm alone', () => {
+    const hip = spot('body', ([x, , z]) => (Math.abs(z - 0.9) < 0.05 && Math.abs(x) < 0.25 ? x : -9)), wide = pulledPerson(who, pullsAt(who, 'body', hip), [0.02, 0, 0]);
+    expect(at(wide, 'body', hip)[0] - at(who, 'body', hip)[0]).toBeGreaterThan(0.008);
+    expect(Object.keys(wide.build ?? {}).some((k) => k in PARTS.waist!.has)).toBe(true);
+    const hand = spot('body', ([x]) => x), one = pullsAt(who, 'body', hand, true).map((x) => x.key);
+    expect(one.some((k) => k.endsWith(':l')) !== one.some((k) => k.endsWith(':r'))).toBe(true);
+  });
+  it('has an end to every slider', () => { const c = spot('body', ([, y]) => -y), far = pulledPerson(who, pullsAt(who, 'body', c), [0, -3, 0]); for (const v of Object.values(far.build ?? {})) expect(Math.abs(v)).toBeLessThanOrEqual(1); });
 });
