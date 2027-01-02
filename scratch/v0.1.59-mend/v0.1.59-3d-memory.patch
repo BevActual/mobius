@@ -1,0 +1,163 @@
+From 464d03e0dd07cbdf4f4ac32515134cc59e044670 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 15:18:34 +0000
+Subject: [PATCH] 3D: let go of hair that has moved on, so playing takes no
+ more memory
+
+Each frame of a person's moving hair is a new shape. Neither the page's store of
+shapes nor the graphics card's buffers ever let hair go, so a person talking for
+a few seconds took gigabytes. Hair now goes like any other mesh, only the last
+four shapes of one thing are kept, and the buffer patterns lie by is freed too.
+A scene stops playing when a maker opens over it, its Rendered picture waits
+meanwhile, and a closed maker gives its drawing memory back at once.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRGwo8B4noogKEwY89pnSE
+---
+ apps/desktop/src/apps/3d/MaterialMaker.tsx    |  4 +++-
+ apps/desktop/src/apps/3d/PersonMaker.tsx      |  4 +++-
+ apps/desktop/src/apps/3d/ThreeDApp.tsx        |  6 +++---
+ apps/desktop/src/apps/3d/scene-solids.test.ts | 10 ++++++++++
+ apps/desktop/src/apps/3d/scene-view.ts        | 16 +++++++++++++---
+ 5 files changed, 32 insertions(+), 8 deletions(-)
+
+diff --git a/apps/desktop/src/apps/3d/MaterialMaker.tsx b/apps/desktop/src/apps/3d/MaterialMaker.tsx
+index c4abf9759..ffcf7a3c0 100644
+--- a/apps/desktop/src/apps/3d/MaterialMaker.tsx
++++ b/apps/desktop/src/apps/3d/MaterialMaker.tsx
+@@ -29,7 +29,9 @@ function Stage({ recipe, shown, own, close = false }: { recipe: Recipe; shown: S
+   useEffect(() => {
+     try { view.current = new SceneRenderer(canvas.current!); view.current.look = 'lit'; view.current.clean = true; } catch { return undefined; }
+     const watch = new ResizeObserver(() => setSize((v) => v + 1)); watch.observe(canvas.current!);
+-    return () => { watch.disconnect(); view.current?.dispose(); view.current = null; };
++    const of = canvas.current!;
++    // A large view's memory is given back at once, not when the browser comes round to it.
++    return () => { watch.disconnect(); view.current?.dispose(); view.current = null; window.setTimeout(() => { if (!of.isConnected) of.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); }); };
+   }, []);
+   useEffect(() => { const v = view.current; if (!v) return; v.pictures = pictures; v.draw(doc, geometry, cam); }, [doc, cam, come, size, geometry, pictures]);
+   const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+diff --git a/apps/desktop/src/apps/3d/PersonMaker.tsx b/apps/desktop/src/apps/3d/PersonMaker.tsx
+index 62aa965ec..f8bed848d 100644
+--- a/apps/desktop/src/apps/3d/PersonMaker.tsx
++++ b/apps/desktop/src/apps/3d/PersonMaker.tsx
+@@ -68,7 +68,9 @@ function Stage({ p, tab, apart, whole, placing, chosen, onRegion, onChange, onPl
+   useEffect(() => {
+     try { view.current = new SceneRenderer(canvas.current!); view.current.look = 'lit'; view.current.clean = true; } catch { return undefined; }
+     const watch = new ResizeObserver(() => setSize((v) => v + 1)); watch.observe(canvas.current!);
+-    return () => { watch.disconnect(); view.current?.dispose(); view.current = null; };
++    const of = canvas.current!;
++    // A large view's memory is given back at once, not when the browser comes round to it.
++    return () => { watch.disconnect(); view.current?.dispose(); view.current = null; window.setTimeout(() => { if (!of.isConnected) of.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); }); };
+   }, []);
+   useEffect(() => { const v = view.current; if (!v) return; v.pictures = pictures; v.draw(doc, geometry, cam); }, [doc, cam, come, size, geometry, pictures]);
+   const rect = () => box.current!.getBoundingClientRect();
+diff --git a/apps/desktop/src/apps/3d/ThreeDApp.tsx b/apps/desktop/src/apps/3d/ThreeDApp.tsx
+index d4007c53f..ff7172ffc 100644
+--- a/apps/desktop/src/apps/3d/ThreeDApp.tsx
++++ b/apps/desktop/src/apps/3d/ThreeDApp.tsx
+@@ -183,7 +183,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
+       <div className="scene-body" data-one data-desk>
+         <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-rendered={look === 'rendered' && rendered ? true : undefined} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
+           {look === 'rendered' && <SceneRendered key={path} doc={shown} cam={viewCam} fov={viewFov} camera={camObject?.camera ?? null} pictures={pictureOf} picturesIn={picturesIn + solids}
+-            busy={!!modal || !!stroke || playing} paused={!!taking || !!filming} onPicture={setRendered} onFail={(why) => { setLook('lit'); setNote(why); }} />}
++            busy={!!modal || !!stroke || playing} paused={!!taking || !!filming || !!making || !!shaping} onPicture={setRendered} onFail={(why) => { setLook('lit'); setNote(why); }} />}
+           <canvas ref={canvas} className="scene-canvas" role="application" aria-label="3D view" onPointerDown={press} onPointerMove={hover} onDoubleClick={pressTwice} onContextMenu={(e) => e.preventDefault()} />
+           {person && personNow && bones && !(side === 'face' && faceOwner) && !modal && !filming && !taking && look !== 'rendered' && <BonesLayer character={person} joints={personNow.joints} way={personNow.way} pose={personNow.pose} quiet={playing} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
+             facing={onFacing}
+@@ -267,8 +267,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
+               onGround={(to: GroundLook) => { change((d) => { for (const o of d.objects) if (o.id === place.on) o.material = { ...GROUNDS[to] }; }); }}
+               {...(onAsk ? { onAsk: (words: string) => onAsk(withSteps(words, placePrompt(words, saved!))) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
+           : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
+-              onFace={(face) => faceOf(active.group!, !face)} onShape={() => { const who = active.person!.who; setShaping({ name: active.group!, start: { ...who, wear: who.wear.map((w) => { const c = sel.find((o) => o.person?.part === w.what)?.material?.colour; return c ? { ...w, colour: c } : w; }) } }); }} onLeave={() => setFacing(false)} onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
+-          : active ? <ObjectInspector key={active.id} onMaker={active.material ? () => setMaking({ start: active.material?.made ?? null }) : undefined} light={light} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
++              onFace={(face) => faceOf(active.group!, !face)} onShape={() => { setPlaying(false); const who = active.person!.who; setShaping({ name: active.group!, start: { ...who, wear: who.wear.map((w) => { const c = sel.find((o) => o.person?.part === w.what)?.material?.colour; return c ? { ...w, colour: c } : w; }) } }); }} onLeave={() => setFacing(false)} onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
++          : active ? <ObjectInspector key={active.id} onMaker={active.material ? () => { setPlaying(false); setMaking({ start: active.material?.made ?? null }); } : undefined} light={light} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
+               size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
+               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
+               falls={shaped(active) && part === 'animate' ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} hang={() => setHangs(chosen)} changeHang={(fn, drag) => edit(chosen, (o) => { if (o.hangs) fn(o.hangs); }, drag && `hang ${drag}`)} onKeepShape={() => void keepHanging()} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
+diff --git a/apps/desktop/src/apps/3d/scene-solids.test.ts b/apps/desktop/src/apps/3d/scene-solids.test.ts
+index f1f2b7d73..f8f736f0c 100644
+--- a/apps/desktop/src/apps/3d/scene-solids.test.ts
++++ b/apps/desktop/src/apps/3d/scene-solids.test.ts
+@@ -101,4 +101,14 @@ describe('meshes that are kept', () => {
+     drawn(all[0]!);
+     expect(made).toHaveBeenCalledTimes(202);
+   });
++  it('keeps only the last few shapes of what moves, hair too', () => {
++    const made = vi.fn(shapeOf), drawn = geometryCache(made, () => 0);
++    const hair = (frame: number): SceneObject => ({ ...newObject([], 'cube', [0, 0, 0]), id: 'who/hair0', kind: 'mesh', mesh: { key: `f${frame}`, positions: [0, 0, 0, 1, 0, 0, 0, 1, frame], indices: [0, 1, 2] } });
++    for (let f = 0; f < 300; f++) { drawn(hair(f)); drawn(hair(f)); }
++    expect(made).toHaveBeenCalledTimes(300);
++    drawn(hair(299)); drawn(hair(296));
++    expect(made).toHaveBeenCalledTimes(300);
++    drawn(hair(295));
++    expect(made).toHaveBeenCalledTimes(301);
++  });
+ });
+diff --git a/apps/desktop/src/apps/3d/scene-view.ts b/apps/desktop/src/apps/3d/scene-view.ts
+index 71f0a1059..86c4a3714 100644
+--- a/apps/desktop/src/apps/3d/scene-view.ts
++++ b/apps/desktop/src/apps/3d/scene-view.ts
+@@ -318,6 +318,8 @@ function plainKey(o: SceneObject): string {
+   if (o.person) return `person:${o.person.part}:${personKey(o.person.who)}`;
+   return `${o.kind}${o.smooth ? 's' : 'f'}${o.letters ? JSON.stringify(o.letters) : ''}${o.line ? JSON.stringify(o.line) : ''}`;
+ }
++/** Whether a key is of one thing's own shape, which is gone for good once it changes; the plain kinds are few and come back. */
++const itsOwn = (key: string): boolean => /^(mesh|hair|person|line)/.test(key) || key.includes('|');
+ const meshSums = new WeakMap<object, string>();
+ 
+ interface Shade { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null; ready: boolean }
+@@ -432,13 +434,14 @@ export class SceneRenderer {
+     up.edge = edge;
+     return edge;
+   }
++  private free(u: Upload) { for (const b of [u.vbo, u.ebo, u.edge, u.rest]) if (b) this.gl.deleteBuffer(b); }
+   /** Buffers of meshes no longer in the scene are let go. */
+   private prune(doc: SceneDoc) {
+     const keep = new Set(doc.objects.map(geometryKey));
+     for (const [k, u] of this.geo) {
+       // Its simpler shapes go with it.
+       const key = k.replace(/~\d$/, '');
+-      if ((key.startsWith('mesh') || key.startsWith('person') || key.startsWith('line') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(k); }
++      if (itsOwn(key) && !keep.has(key)) { this.free(u); this.geo.delete(k); }
+     }
+     const crowds = new Set(doc.objects.flatMap((o) => (o.copies ? [o.copies.key] : [])));
+     for (const [key, c] of this.crowds) if (!crowds.has(key)) { this.gl.deleteBuffer(c.b); this.crowds.delete(key); }
+@@ -790,7 +793,7 @@ export class SceneRenderer {
+   dispose() {
+     const gl = this.gl;
+     gl.deleteBuffer(this.all); if (this.air) { gl.deleteTexture(this.air.tex); gl.deleteProgram(this.air.p); } if (this.rain) gl.deleteProgram(this.rain);
+-    for (const u of this.geo.values()) { gl.deleteBuffer(u.vbo); gl.deleteBuffer(u.ebo); if (u.edge) gl.deleteBuffer(u.edge); }
++    for (const u of this.geo.values()) this.free(u);
+     for (const { b } of [...this.lines.values(), ...this.crowds.values()]) gl.deleteBuffer(b);
+     this.crowds.clear();
+     this.geo.clear(); this.lines.clear();
+@@ -805,17 +808,24 @@ export class SceneRenderer {
+ 
+ /** How long a mesh nobody asks for is kept, in ms, in case it comes back. */
+ const KEEP_MESH = 20_000;
++/** How many of one thing's last shapes are kept: hair that moves, or a person being shaped, has another one every frame. */
++const KEEP_LAST = 4;
+ /** Geometry made once per shape and kept: objects of one kind share it. Meshes that are gone are let go after a while. */
+ export function geometryCache(make: (o: SceneObject) => Geometry | null, clock: () => number = () => performance.now()): (o: SceneObject) => Geometry | null {
+   const kept = new Map<string, { g: Geometry | null; asked: number }>();
++  const last = new Map<string, string[]>();
+   let swept = clock();
+   return (o) => {
+     const key = geometryKey(o), now = clock(), had = kept.get(key);
+     if (had) { had.asked = now; return had.g; }
+     // By when it was last asked for, never by how many there are: a home has hundreds of meshes, all drawn every time.
+-    if (now - swept > KEEP_MESH / 4) { swept = now; for (const [k, v] of kept) if (now - v.asked > KEEP_MESH && (k.startsWith('mesh:') || k.startsWith('person:') || k.includes('|'))) kept.delete(k); }
++    if (now - swept > KEEP_MESH / 4) { swept = now; for (const [k, v] of kept) if (now - v.asked > KEEP_MESH && itsOwn(k)) kept.delete(k); for (const [id, l] of last) if (!l.some((k) => kept.has(k))) last.delete(id); }
+     const g = make(o);
+     kept.set(key, { g, asked: now });
++    if (itsOwn(key)) {
++      const l = last.get(o.id) ?? []; if (!l.length) last.set(o.id, l);
++      l.push(key); if (l.length > KEEP_LAST) { const old = l.shift()!; if (!l.includes(old)) kept.delete(old); }
++    }
+     return g;
+   };
+ }
+-- 
+2.43.0
+
