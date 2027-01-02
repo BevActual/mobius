@@ -128,6 +128,11 @@ then; a shared page holds the ones its game uses. A game can have its own in `su
 the direction of the picture at every corner (a tangent), which is what the bumps need. In the app each part shows what it is made of; its gallery shows a surface on the thing itself while the
 mouse rests on it, and nothing is changed until one is pressed.
 
+**Skies can be photographed.** A sky's `real` names one of 11 (`crates/mobius-play/skies`, from Poly Haven, CC0), the whole way round. It is what is seen, and what everything is lit by from all
+sides; read and shared as surfaces are, with its colours painted until it is there. Its own sun was taken out of it, and the game's shines in its place with shadows, so the sun can be moved: round, the
+whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
+has the skies as small pictures, seen in the game while the mouse rests on one, and the sun has a handle on the picture, on a ball round what one looks at.
+
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
 ## Bevy, or wgpu directly

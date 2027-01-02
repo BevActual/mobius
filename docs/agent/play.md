@@ -31,6 +31,11 @@ Distances are in metres, **z is up**, angles in degrees counted to the left from
         "sun":{"from":215,"height":19,"colour":"#ffc58f","strength":1}}}
 ```
 
+**The sky.** A game that should look real has a photographed one: `"sky":{"real":"small-clouds"}` is enough, for it brings its own light, sun and colours. There are `clear-day`, `small-clouds`,
+`overcast`, `misty-morning`, `sunrise`, `red-sunset`, `moonlight`, which are only sky, and `mountains`, `autumn-meadow`, `storm-coming`, `sunset-by-the-sea`, which have land all round, for a game on
+level ground. Anything beside `real` changes it: `"sun":{"from":215,"height":19}` moves its sun (degrees to the left of +x, and over the horizon), and the sky goes round with it; `"clear":200` is haze.
+Without `real` the sky is painted in the four colours, which suits a game drawn in plain colours.
+
 `camera` has a `view`: `behind` (usual), `above`, `side` (the way one faces at the start is to the right: lay the level out along
 it) or `eyes` (through the eyes of who you play). `{"view":"side"}` is enough; `back`, `down` and `wide` change what is usual.
 `play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far

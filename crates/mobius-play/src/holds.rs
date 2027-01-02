@@ -73,7 +73,7 @@ impl At {
 pub struct Takes;
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Holding>().add_systems(Update, (find, take).chain().in_set(Takes).in_set(Do::Keys).before(crate::build::Hands).run_if(|b: Res<Building>| b.on))
+    app.init_resource::<Holding>().add_systems(Update, (find, take).chain().in_set(Takes).in_set(Do::Keys).before(crate::build::Hands).run_if(|b: Res<Building>, sun: Res<crate::skies::Dragged>| b.on && !sun.held()))
         .add_systems(Update, draw.in_set(Do::Show).run_if(|b: Res<Building>| b.on));
 }
 

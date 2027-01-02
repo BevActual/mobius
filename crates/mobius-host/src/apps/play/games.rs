@@ -196,6 +196,10 @@ pub fn page(engine: &Path, game: &Kept) -> Result<String, String> {
         let file = format!("surfaces/{id}/{picture}.jpg");
         files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
     } }
+    for id in pack.skies() {
+        let file = format!("skies/{id}.jpg");
+        files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
+    }
     // Inside a page's script, "</" would end it.
     let held = json!({ "name": name, "files": files }).to_string().replace("</", "<\\/");
     let program = base.encode(std::fs::read(engine.join("mobius-play.wasm.gz")).map_err(missing)?);
@@ -322,6 +326,12 @@ mod tests {
         game.put(&Map::from_iter([("kinds/wall.json".to_owned(), wall), ("surfaces/mine/colour.png".to_owned(), json!("AAAA"))])).unwrap();
         let html = page(dir.path(), &game).unwrap();
         assert!(html.contains("surfaces/old-brick/bumps.jpg") && html.contains("surfaces/mine/colour.png") && !html.contains("surfaces/oak"));
+        // And the skies of its levels.
+        assert!(!html.contains("skies/"));
+        std::fs::create_dir_all(dir.path().join("skies")).unwrap();
+        std::fs::write(dir.path().join("skies/moonlight.jpg"), "the moon").unwrap();
+        game.put(&Map::from_iter([("levels/night/level.json".to_owned(), json!("{\"version\":1,\"name\":\"Night\",\"start\":[0,0,0],\"sky\":{\"real\":\"moonlight\"}}"))])).unwrap();
+        assert!(page(dir.path(), &game).unwrap().contains("skies/moonlight.jpg"));
         assert!(game.put(&Map::from_iter([("surfaces/mine/other.png".to_owned(), json!("AAAA"))])).is_err());
     }
 }

@@ -4,7 +4,7 @@ import { Button, ChoiceMenu, IconButton, Menu, Segmented, Select, Slider, TextFi
 import { canDrive } from './play-drive';
 import { KEYS, canOf } from './play-fight';
 import { surfaceOf } from './play-surfaces';
-import { keyName, AFTER, ALONE, EYES_WIDE, VIEWS, viewOf, type View, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
+import { keyName, AFTER, ALONE, EYES_WIDE, VIEWS, viewOf, type View, GROUND, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, doWords, howMany, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
 
 const GONE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const YOU = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5" r="2.200" /><path d="M10 7.500v5M6.500 9.500h7M10 12.500 7.500 17M10 12.500l2.500 4.500" /></svg>;
@@ -59,12 +59,12 @@ function Views({ value, pictures, onPick }: { value: View; pictures: Readonly<Pa
 }
 
 /** How the game is played and lit, while nothing is chosen. */
-export type GamePart = 'you' | 'seen' | 'feels';
-const GAME_PARTS: readonly { value: GamePart; label: string }[] = [{ value: 'you', label: 'You' }, { value: 'seen', label: 'Picture' }, { value: 'feels', label: 'Feels' }];
-export function GamePanel({ game: g, part, onPart, can, feels, car, onPlayAs, views, onViews, onChange }: { game: Game; part: GamePart; onPart: (part: GamePart) => void; /** What the one you play can do, and what is seen and heard with it. */ can: ReactNode; feels: ReactNode; /** How the one you play goes, when it is on wheels. */ car: ReactNode; /** Another is who you play; without one, a car that comes with Play. */ onPlayAs: (kind: string | null) => void; /** Small pictures of it, from each view. */ views: Readonly<Partial<Record<View, string>>>; /** Asks for them, if they are not of what it looks like now. */ onViews: () => void; onChange: (change: (f: GameFile) => void) => void }) {
+export type GamePart = 'you' | 'seen' | 'light' | 'feels';
+const GAME_PARTS: readonly { value: GamePart; label: string }[] = [{ value: 'you', label: 'You' }, { value: 'seen', label: 'Picture' }, { value: 'light', label: 'Light' }, { value: 'feels', label: 'Feels' }];
+export function GamePanel({ game: g, part, onPart, can, light, feels, car, onPlayAs, views, onViews, onChange }: { game: Game; part: GamePart; onPart: (part: GamePart) => void; /** What the one you play can do, and what is seen and heard with it. */ can: ReactNode; /** Its sky and its sun. */ light: ReactNode; feels: ReactNode; /** How the one you play goes, when it is on wheels. */ car: ReactNode; /** Another is who you play; without one, a car that comes with Play. */ onPlayAs: (kind: string | null) => void; /** Small pictures of it, from each view. */ views: Readonly<Partial<Record<View, string>>>; /** Asks for them, if they are not of what it looks like now. */ onViews: () => void; onChange: (change: (f: GameFile) => void) => void }) {
   // Once nothing has changed for a moment.
   useEffect(() => { if (part !== 'seen') return undefined; const t = window.setTimeout(onViews, 300); return () => window.clearTimeout(t); }, [onViews, part]);
-  const f = g.file, light = lightOf(f.sky), view = viewOf(f), bodies = [...g.kinds.keys()].filter((k) => canBePlayed(g, k) || canDrive(g, k)), drives = !!g.kinds.get(f.play)?.drive, cars = bodies.some((k) => canDrive(g, k));
+  const f = g.file, view = viewOf(f), bodies = [...g.kinds.keys()].filter((k) => canBePlayed(g, k) || canDrive(g, k)), drives = !!g.kinds.get(f.play)?.drive, cars = bodies.some((k) => canDrive(g, k));
   return (
     <div className="play-inspector" aria-label="This game">
       <Segmented wide label="About the game" value={part} choices={GAME_PARTS} onChange={onPart} />
@@ -78,12 +78,8 @@ export function GamePanel({ game: g, part, onPart, can, feels, car, onPlayAs, vi
         <Views value={view.id} pictures={views} onPick={(id) => onChange((n) => { if (id === 'behind') delete n.camera; else n.camera = { view: id }; })} />
         {view.id === 'eyes' ? <Amount label="How wide you see" value={f.camera?.wide ?? EYES_WIDE} min={40} max={100} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, wide: Math.round(v) }; })} />
           : <Amount label="Camera" value={f.camera?.back ?? view.back} min={view.from} max={view.to} step={0.5} format={(v) => `${rounded(v)} m ${view.words}`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, back: v }; })} />}
-        <div className="play-group">
-          <h3>Light</h3>
-          <Segmented label="Light" value={light ?? ''} choices={LIGHTS.map((l) => ({ value: l.id, label: l.name }))} onChange={(id) => onChange((n) => { n.sky = structuredClone(LIGHTS.find((l) => l.id === id)!.sky); })} />
-          <Amount label="How far you see" value={f.sky?.clear ?? 600} min={30} max={2000} step={10} scale="log" format={(v) => `${Math.round(v)} m`} onSet={(v) => onChange((n) => { n.sky = { ...n.sky, clear: Math.round(v / 10) * 10 }; })} />
-        </div>
       </>}
+      {part === 'light' && light}
       {part === 'feels' && <>
         {g.sounds.length > 0 && <Select label="Music" value={f.music ?? ''} choices={[{ value: '', label: 'None' }, ...g.sounds.map((s) => ({ value: s, label: cap(s) }))]} onChange={(v) => onChange((n) => { if (v) n.music = v; else delete n.music; })} />}
         {feels}

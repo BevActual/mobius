@@ -34,8 +34,8 @@ pub fn engine_file(name: &str) -> Option<(Vec<u8>, &'static str)> {
         "play.js" | "mobius-play.js" => "text/javascript",
         // Unpacked by the page itself, so that a shared page can do the same.
         "mobius-play.wasm.gz" => "application/gzip",
-        // A surface something is made of, as `surfaces/<name>/colour.jpg`, and the list of them.
-        "surfaces/surfaces.json" => "application/json",
+        // A surface something is made of, as `surfaces/<name>/colour.jpg`, or a sky, and the lists of them.
+        "surfaces/surfaces.json" | "skies/skies.json" => "application/json",
         _ if surface_file(name) => "image/jpeg",
         _ => return None,
     };
@@ -44,6 +44,7 @@ pub fn engine_file(name: &str) -> Option<(Vec<u8>, &'static str)> {
 
 fn surface_file(name: &str) -> bool {
     let parts: Vec<&str> = name.split('/').collect();
+    if let ["skies", file] = parts[..] { return file.strip_suffix(".jpg").is_some_and(|id| play_world::skies::named(id).is_some()) }
     matches!(parts[..], ["surfaces", id, file] if play_world::surfaces::named(id).is_some() && file.strip_suffix(".jpg").is_some_and(|f| play_world::surfaces::PICTURES.contains(&f)))
 }
 

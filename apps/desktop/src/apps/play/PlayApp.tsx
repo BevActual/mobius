@@ -25,6 +25,8 @@ import { CarPanel, RoadPanel } from './PlayDrive';
 import { PlayLevels } from './PlayLevels';
 import { PlaySteps, type Depth } from './PlaySteps';
 import { Surfaces } from './PlaySurfaces';
+import { Light } from './PlayLight';
+import { skyOf } from './play-skies';
 import { GamePanel, InThisGame, RulesPanel, colourOf, type GamePart } from './PlayPanels';
 import { KindCard, ThingCard, type Part } from './PlayThing';
 import { Look, OwnPanel, Pieces, SeveralPanel } from './PlayPieces';
@@ -376,9 +378,10 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const gameNow = useRef(game);
   gameNow.current = game;
   /** What is only looked at, on the thing itself, before it is taken. */
+  const [sunHeld, setSunHeld] = useState(false);
   const [tried, setTried] = useState<Patch | null>(null), seen = useMemo(() => (texts && tried ? apply(texts, tried) : texts), [texts, tried]);
   const play = usePlayGame({
-    name: title, texts: wrong && !last.current ? null : seen, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, resting: away, covered: filled ? 0 : bar,
+    name: title, texts: wrong && !last.current ? null : seen, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, sun: sunHeld && mode === 'build' && !map, resting: away, covered: filled ? 0 : bar,
     hears: {
       chosen: (id, more) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); setAlso(t ? more : []); setKindShown(null); },
       placed: (all) => { const g = gameNow.current; if (g) change(placeAll(g, all)); },
@@ -394,6 +397,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
       box: setBox,
       held: (what) => { const g = gameNow.current; if (g) change(drag(g, what)); },
+      sun: (to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(changeFile(t, (f) => { f.sky = { ...f.sky, sun: { ...f.sky?.sun, ...to } }; }, g.level)); },
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
       round: (id, to) => { const g = gameNow.current; if (g) change(changeThing(g, id, { round: to.map(tidy) })); },
       shaped: (what) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(shapeGround(g, t, what)); },
@@ -728,7 +732,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
         <ToolbarUndoFrom undo={files.undo} redo={files.redo} canUndo={files.canUndo} canRedo={files.canRedo} />
         <OneBarTools app="play" name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={[{ label: 'Add', entries: all.map((k) => ({ label: nameOf(game!, k), run: () => void put(k) })) }]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: one file that plays in a web browser', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
-        <div ref={stage} className="play-stage" data-mode={mode} data-state={state} style={{ background: sky?.top }}>
+        <div ref={stage} className="play-stage" data-mode={mode} data-state={state} style={{ background: skyOf(sky).top }}>
           {state === 'stopped' ? <div className="play-stopped" role="alert">
             <p>{play.why === 'no-webgpu' ? 'This computer’s graphics can’t draw games here. You can still change it, and share it as a page for a browser that can.' : play.why === 'graphics' ? 'This computer’s graphics started again, and the game stopped.' : 'The game stopped.'}</p>
             {play.why !== 'no-webgpu' && <Button onClick={play.restart}>Start it again</Button>}
@@ -767,7 +771,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
                 onSet={(to) => set(thing.id, to)} onMore={() => void put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMoves={(on) => mind(on ? {} : null)} />
              : flat && texts ? <FlatPanel game={game} drawings={drawings(game.file.play)} onPlayAs={(kind) => change(playAs(texts, game, kind))} onMoves={(to) => change(setMoves(texts, to))}
                 onCamera={(back) => change(changeFile(texts, (f) => { f.camera = { ...f.camera, back }; }, game.level))} onMusic={(music) => change(changeFile(texts, (f) => { if (music) f.music = music; else delete f.music; }, game.level))} />
-             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <><CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />{moves(game.file.play, 'you')}</>} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <><CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />{moves(game.file.play, 'you')}</>} light={texts && <Light sky={game.file.sky} facing={game.file.facing} onHandle={setSunHeld} onSky={(sky) => { setTried(null); change(changeFile(texts, (f) => { f.sky = sky; }, game.level)); }} onTry={(sky) => setTried(sky && changeFile(texts, (f) => { f.sky = sky; }, game.level))} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>
